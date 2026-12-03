@@ -7,28 +7,11 @@ source "$lib_dir/cache.sh"
 source "$lib_dir/format.sh"
 statusline_cache_init
 
-# Optional: the separate agent-tracker project. See README.md's
-# "agent-tracker": read here, never written, only to pick the account
-# when CLAUDE_ACCOUNT is not set.
-quota_dir="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude"
-# Several Claude accounts (2026-11-19, my-setup's claude-account): a session on account NAME (CLAUDE_ACCOUNT, set by
-# the wrapper) shows its own account's file, quota_latest.NAME.json (one file per account since 2026-11-22). Without
-# CLAUDE_ACCOUNT (a session started outside the wrapper): the account with the most room left, room = 100 - max(5h %, 7d %)
-# (the wrapper's own rule; a tie: the first name; no file: a).
+# The account's name: CLAUDE_ACCOUNT, set by my-setup's claude command (the selector, claude -p, --account).
+# Unset or not a plain name (a session started another way): "?" (the user, 2026-12-03; until then, the account
+# with the most room left, read from agent-tracker's quota files).
 account="${CLAUDE_ACCOUNT:-}"
-case "$account" in *[!a-z0-9_-]*) account="" ;; esac
-if [ -z "$account" ]; then
-    account="$(for room_file in "$quota_dir"/quota_latest.*.json; do
-        [ -r "$room_file" ] || continue
-        room_name="${room_file##*/quota_latest.}"; room_name="${room_name%.json}"
-        jq -r --argjson now "$(date '+%s')" --arg name "$room_name" '
-            def pct($w): if ($w | type) != "object" then 0
-                elif ($w.resets_at | type) == "number" and $w.resets_at <= $now then 0
-                else ($w.used_percentage // 0) end;
-            if type == "object" then "\(100 - ([pct(.five_hour), pct(.seven_day)] | max)) \($name)" else empty end' "$room_file" 2>/dev/null
-    done | sort -k1,1nr -k2,2 | head -n 1 | cut -d' ' -f2)"
-    account="${account:-a}"
-fi
+case "$account" in ''|*[!a-z0-9_-]*) account="?" ;; esac
 now="$(date '+%s')"
 
 payload="$(cat)"

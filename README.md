@@ -11,7 +11,7 @@ Shared Claude Code / Codex status line: thin provider adapters around the same s
 
 | Part | Color |
 |---|---|
-| `[A]` the account (`CLAUDE_ACCOUNT`, upper case) | bold |
+| `[A]` the account (`CLAUDE_ACCOUNT`, set by my-setup's `claude` command, upper case; `[?]` when unset) | bold |
 | the machine's name | its own color, from my-setup's `get_host_color` |
 | 💬 the context bar and % | green below 40%, yellow 40-89%, red from 90% |
 | 🆔 the session id's first 8 characters | dark gray |
@@ -20,7 +20,7 @@ Codex displays three lines (model and place; session and resets; context, 5h, 7d
 
 Personal, user-space tool - safe to run on any machine you don't own (no root/sudo assumed anywhere, aside from Codex's own install).
 
-Display only (since 2026-11-07, agent-tracker v1): it runs no tracker code and writes nothing for another project. Usage tracking (quota percent, tokens and spend over time, pollers, telemetry, research, and the session files) is a separate project, [`agent-tracker`](https://github.com/JeanLescutMuller/agent-tracker) (was agent-usage-tracker, split out of this repo on 2026-09-30). The statusline is complete without it; with it, a Claude session started without `CLAUDE_ACCOUNT` shows the account with the most room left, and the tmux footer shows every account's quota. See "agent-tracker" below for the whole contract.
+Display only (since 2026-11-07, agent-tracker v1): it runs no tracker code and writes nothing for another project. Usage tracking (quota percent, tokens and spend over time, pollers, telemetry, research, and the session files) is a separate project, [`agent-tracker`](https://github.com/JeanLescutMuller/agent-tracker) (was agent-usage-tracker, split out of this repo on 2026-09-30). The statusline is complete without it; with it, the tmux footer shows every account's quota. See "agent-tracker" below for the whole contract.
 
 ## Usage
 
@@ -85,18 +85,17 @@ flowchart TB
 
     tick -->|"writes if fresher"| ccC
     pollers -->|"writes if fresher"| ccC
-    provclaude -->|"reads (picks the account)"| ccC
 
     style tracker stroke-dasharray: 5 5
 ```
 
 ## agent-tracker
 
-The whole contract between the two projects is one file, written by agent-tracker, read here. Only `providers/claude-statusline-command.sh` and the tmux footer (`providers/tmux-footer-command.sh`, below) touch it (enforced by `tests/test_repo_hygiene.sh`), and this repo never runs a tracker script. The chain that feeds the tracker, `agent-tracker tick | bash ~/.claude/statusline-command.sh`, is my-setup's `statusLine` setting (`modules/claude_config.sh`), so reinstalling or rewriting this display cannot drop the tracking.
+The whole contract between the two projects is one file, written by agent-tracker, read here. Only the tmux footer (`providers/tmux-footer-command.sh`, below) touches it (the Claude provider too until 2026-12-03) (enforced by `tests/test_repo_hygiene.sh`), and this repo never runs a tracker script. The chain that feeds the tracker, `agent-tracker tick | bash ~/.claude/statusline-command.sh`, is my-setup's `statusLine` setting (`modules/claude_config.sh`), so reinstalling or rewriting this display cannot drop the tracking.
 
 | Interface | Written by | Read by | What |
 |---|---|---|---|
-| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | Claude provider (only without `CLAUDE_ACCOUNT`), tmux footer | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4), read after its `FOR_READERS.md` rule 8 (a window whose `resets_at` has passed is at 0%; a missing window: 0%). The Claude status line no longer shows it (since 2026-12-03): it only picks the account of a session started without `CLAUDE_ACCOUNT`, the one with the most room left (100 - max(5h %, 7d %); a tie: the first name; no readable file: `a`). The tmux footer shows it for every account. |
+| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | tmux footer | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4), read after its `FOR_READERS.md` rule 8 (a window whose `resets_at` has passed is at 0%; a missing window: 0%). The Claude status line no longer reads it (since 2026-12-03): its account label comes only from `CLAUDE_ACCOUNT`. |
 
 `AGENT_TRACKER_HOME` overrides the tracker's location (the tests point it at a temp dir). Before 2026-11-07, every render piped its payload into the tracker's `src/statusline_payload_reader.py` and printed its line, and touched `state/heartbeat/{claude,codex}` for the tracker's pollers; both are gone (the pollers read agent-tracker's own `last_seen.json`).
 
@@ -191,7 +190,7 @@ Statusline architecture (runs on every render):
 - `src/statusline/cache.sh`: paths, freshness, locking, timeouts, atomic writes, and the spinner counter.
 - `src/statusline/format.sh`: shared colors, bars, limits, and Git formatting.
 - `src/statusline/refresh-*.sh`: one bounded refresh attempt, without cache policy.
-- `providers/claude-statusline-command.sh`: Claude adapter and its two-line layout; reads agent-tracker's `quota_latest.<name>.json` only to pick the account when `CLAUDE_ACCOUNT` is not set.
+- `providers/claude-statusline-command.sh`: Claude adapter and its two-line layout; reads nothing of agent-tracker's.
 - `providers/codex-statusline-command.sh`: Codex adapter and one-line layout.
 - `install.sh` + `utils.sh`: deployment and the Codex config check - assumes a bare machine, no migration logic.
 - `uninstall.sh`: removes everything `install.sh` deploys; preserves `codex-patch/`; flags anything else left over as an orphan.

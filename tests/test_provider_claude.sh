@@ -8,10 +8,8 @@
 # temp dir makes that miss deterministic instead of quietly depending on
 # what's installed on the machine running the suite.
 #
-# agent-tracker is never the real one: AGENT_TRACKER_HOME points at an empty
-# temp dir (tracker absent) or at one holding a hand-written
-# data/claude/quota_latest.<name>.json - this suite tests this repo's side of the
-# contract only.
+# AGENT_TRACKER_HOME points at an empty temp dir: the Claude line no longer
+# reads agent-tracker (2026-12-03); the suite checks it creates nothing there.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
@@ -47,7 +45,7 @@ plain_dir="$TH_HOME/plain"
 mkdir -p "$plain_dir"
 
 section "full payload in a git repo"
-run_claude "$FIXTURES/claude-payload.json" "$git_repo"
+CLAUDE_ACCOUNT=a run_claude "$FIXTURES/claude-payload.json" "$git_repo"
 assert_status "exits 0" 0 "$TH_STATUS"
 line_count="$(printf '%s\n' "$TH_OUT" | wc -l | tr -d ' ')"
 assert_eq "renders exactly two lines" "2" "$line_count"
@@ -87,30 +85,12 @@ assert_contains "context defaults to 0%" "$TH_OUT" "0%"
 assert_eq "no error" "" "$TH_ERR"
 assert_file_missing "nothing is created under the tracker's directory" "$AGENT_TRACKER_HOME"
 
-future=$(( $(date '+%s') + 3 * 3600 ))
-future_week=$(( $(date '+%s') + 3 * 86400 ))
-quota() { # name five_pct week_pct
-    mkdir -p "$AGENT_TRACKER_HOME/data/claude"
-    printf '%s\n' "{\"ts\":1,\"five_hour\":{\"used_percentage\":$2,\"resets_at\":$future},\"seven_day\":{\"used_percentage\":$3,\"resets_at\":$future_week}}" \
-        > "$AGENT_TRACKER_HOME/data/claude/quota_latest.$1.json"
-}
-line1_of() { printf '%s\n' "$TH_OUT" | sed -n 1p; }
-
-section "the account label: CLAUDE_ACCOUNT, else the account with the most room left (agent-tracker's files), else a"
-AGENT_TRACKER_HOME="$TH_TMP/tracker"
-quota a 61 72
-quota b 9 33
-before="$(cat "$AGENT_TRACKER_HOME/data/claude/quota_latest.a.json")"
+section "the account label comes only from CLAUDE_ACCOUNT: unset or not a plain name, [?]"
 CLAUDE_ACCOUNT=b run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
-assert_contains "CLAUDE_ACCOUNT=b: [B]" "$(line1_of)" "[B]"
+assert_contains "CLAUDE_ACCOUNT=b: [B]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[B]"
 run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
-assert_contains "no CLAUDE_ACCOUNT: the most room (b: 67% left, a: 28%): [B]" "$(line1_of)" "[B]"
+assert_contains "no CLAUDE_ACCOUNT: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
 CLAUDE_ACCOUNT='../x' run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
-assert_contains "a hostile CLAUDE_ACCOUNT falls back to the most room: [B]" "$(line1_of)" "[B]"
-assert_eq "the tracker's file is only read, never written" "$before" "$(cat "$AGENT_TRACKER_HOME/data/claude/quota_latest.a.json")"
-printf 'not json {\n' > "$AGENT_TRACKER_HOME/data/claude/quota_latest.b.json"
-run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
-assert_contains "a broken file is skipped: [A]" "$(line1_of)" "[A]"
-assert_eq "no jq error leaks" "" "$TH_ERR"
+assert_contains "a hostile CLAUDE_ACCOUNT: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
 
 harness_summary
