@@ -78,7 +78,7 @@ flowchart TB
 
 ## agent-tracker
 
-The whole contract between the two projects is one file, written by agent-tracker, read here. Only `providers/claude-statusline-command.sh` touches it (enforced by `tests/test_repo_hygiene.sh`), and this repo never runs a tracker script. The chain that feeds the tracker, `agent-tracker tick | bash ~/.claude/statusline-command.sh`, is my-setup's `statusLine` setting (`modules/claude_config.sh`), so reinstalling or rewriting this display cannot drop the tracking.
+The whole contract between the two projects is one file, written by agent-tracker, read here. Only `providers/claude-statusline-command.sh` and the tmux footer (`providers/tmux-footer-command.sh`, below) touch it (enforced by `tests/test_repo_hygiene.sh`), and this repo never runs a tracker script. The chain that feeds the tracker, `agent-tracker tick | bash ~/.claude/statusline-command.sh`, is my-setup's `statusLine` setting (`modules/claude_config.sh`), so reinstalling or rewriting this display cannot drop the tracking.
 
 | Interface | Written by | Read by | What |
 |---|---|---|---|
@@ -97,6 +97,22 @@ The whole contract between the two projects is one file, written by agent-tracke
 
 Codex never depends on the tracker: each Codex session shows its own payload's rate limits.
 
+## tmux footer (since 2026-12-03)
+
+A 2-line tmux status bar, the same numbers as the Claude status line for every account at once. `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
+
+```
+ [session]  BabisNAS  💾 9.0G/31.1G  ⚙️  CPU 13%        A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets: 2h, 3d20h, 3d (85 CHF)
+ 0:bash  1:claude …                                    B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets: 3h, 5d7h, 16d (85 CHF)
+```
+
+| Part | Command | Reads |
+|---|---|---|
+| machine name (its host colour), memory used/total, CPU % | `tmux-footer-command.sh machine` | resource-guard's `~/opt/resource-guard/state/now.tsv` (every 5 s; `RESOURCE_GUARD_DIR`): older than 30 s = gray with its age; missing: the name only |
+| one row per Claude account (the Nth by name): 5h, 7d, their resets, the billing day in days and its price | `tmux-footer-command.sh quota-row N` | agent-tracker's `quota_latest.<name>.json` (rule 8: a window already reset = 0%, `now`) and `quota_rules.json` (`billing.next_ts`, `billing.price`; none: no billing part) |
+
+Tested by `tests/test_provider_tmux.sh`.
+
 ## Runtime layout
 
 Deploys shared code and state under `~/opt/agent-statusline/`:
@@ -107,7 +123,7 @@ Deploys shared code and state under `~/opt/agent-statusline/`:
     │   ├── format.sh                     shared ANSI styling and segment formatting
     │   ├── refresh-git.sh                branch/untracked/unstaged/staged/conflicts/ahead/behind (no fetch)
     │   └── refresh-metrics.sh            used/total/percent memory
-    ├── providers/                        deployed adapters; ~/.claude and ~/.codex hold symlinks to these
+    ├── providers/                        deployed adapters (~/.claude and ~/.codex hold symlinks to these) and tmux-footer-command.sh
     ├── state/
     │   ├── host-color/<hostname>         terminal color the hostname is printed in (the name itself is read live)
     │   ├── system/metrics                used GiB, total GiB, percent

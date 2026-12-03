@@ -19,7 +19,7 @@ agent-statusline/
 ├── install.sh                    # deploy onto a bare machine: shared lib, adapters (symlinked from ~/.claude, ~/.codex); drives codex-patch/ conditionally. No migration logic - see uninstall.sh
 ├── uninstall.sh                  # removes everything install.sh deploys; preserves codex-patch/; flags anything else left over as an orphan
 ├── utils.sh                      # shared echo/color helpers for install.sh, uninstall.sh, and the patch script
-├── providers/                    # statusline architecture: Claude/Codex payload adapters, call into src/statusline/
+├── providers/                    # statusline architecture: Claude/Codex payload adapters and the tmux footer, call into src/statusline/
 ├── src/statusline/               # statusline architecture: shared cache/format lib + refresh scripts
 ├── codex-patch/                  # Codex patch: build-time, one-off, unrelated to what runs on a render
 │   ├── install-codex-statusline-patch.sh   # clone/patch/build/deploy the Codex binary

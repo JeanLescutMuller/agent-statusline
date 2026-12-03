@@ -1,0 +1,60 @@
+#!/bin/bash
+# Tests for providers/tmux-footer-command.sh on hand-written inputs: resource-guard's state/now.tsv
+# (RESOURCE_GUARD_DIR), agent-tracker's quota_latest.<name>.json and quota_rules.json (AGENT_TRACKER_HOME).
+# The machine name is fixed (JR_MACHINE_NAME) and its colour pre-cached, so nothing depends on the machine running the suite.
+set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
+
+PROVIDER="$REPO_ROOT/providers/tmux-footer-command.sh"
+th_tmp_runtime
+export HOME="$TH_TMP/home" JR_MACHINE_NAME=TestBox RESOURCE_GUARD_DIR="$TH_TMP/rg" AGENT_TRACKER_HOME="$TH_TMP/tracker"
+mkdir -p "$HOME" "$RESOURCE_GUARD_DIR/state" "$AGENT_TRACKER_HOME/data/claude" "$STATUSLINE_RUNTIME_DIR/state/host-color"
+echo 33 > "$STATUSLINE_RUNTIME_DIR/state/host-color/TestBox"
+now=$(date +%s)
+Q="$AGENT_TRACKER_HOME/data/claude"
+
+footer() { TH_OUT="$(bash "$PROVIDER" "$@" 2>"$TH_TMP/err")"; TH_STATUS=$?; TH_ERR="$(cat "$TH_TMP/err")"; }
+now_tsv() { printf 'ts\tdt\tcpu_pct\ttotal_gb\tused_gb\tavailable_gb\n%s\tx\t%s\t16.0\t%s\t5.0\n' "$1" "$2" "$3" \
+    > "$RESOURCE_GUARD_DIR/state/now.tsv"; }
+
+section "machine: name in its colour, memory and CPU from resource-guard"
+now_tsv "$now" 42.7 14.6
+footer machine
+assert_status "exit 0" 0 "$TH_STATUS"
+assert_eq "no stderr" "" "$TH_ERR"
+assert_contains "name in its cached colour" "$TH_OUT" '#[fg=colour33,bold]TestBox#[default]'
+assert_contains "memory 91 % used: red" "$TH_OUT" '#[fg=red]💾 14.6G/16.0G'
+assert_contains "CPU 42 %: green" "$TH_OUT" '#[fg=green]⚙️  CPU 42%'
+now_tsv $((now - 120)) 42.7 13.6
+footer machine
+assert_contains "resource-guard stopped: gray, with the age" "$TH_OUT" '#[fg=colour247]💾 13.6G/16.0G  ⚙️  CPU 42% (2m old)'
+rm "$RESOURCE_GUARD_DIR/state/now.tsv"
+footer machine
+assert_eq "no resource-guard: the name only" '#[fg=colour33,bold]TestBox#[default]' "$TH_OUT"
+assert_eq "  ...and no stderr" "" "$TH_ERR"
+
+section "quota-row N: the Nth account, its meters, resets and billing"
+printf '{"five_hour":{"used_percentage":75.6,"resets_at":%s},"seven_day":{"used_percentage":8,"resets_at":%s}}' \
+    $((now + 7200)) $((now + 3 * 86400)) > "$Q/quota_latest.a.json"
+printf '{"five_hour":{"used_percentage":95,"resets_at":%s},"seven_day":{"used_percentage":40,"resets_at":%s}}' \
+    $((now - 60)) $((now + 5 * 86400)) > "$Q/quota_latest.b.json"
+printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"billing":null}}}' $((now + 21 * 86400 + 3600)) \
+    > "$Q/quota_rules.json"
+footer quota-row 1
+assert_status "exit 0" 0 "$TH_STATUS"
+assert_eq "no stderr" "" "$TH_ERR"
+assert_contains "account name in capitals" "$TH_OUT" '#[fg=brightwhite,bold]A#[default]'
+assert_contains "5h 75 %: yellow, padded to 3" "$TH_OUT" '#[fg=yellow] 75%'
+assert_contains "7d 8 %: green, padded to 3" "$TH_OUT" '#[fg=green]  8%'
+assert_contains "5h reset in 2 h" "$TH_OUT" '2h#[default]'
+assert_contains "billing in whole days, with its price" "$TH_OUT" '21d#[default] #[fg=colour247](85 CHF)'
+footer quota-row 2
+assert_contains "a 5h window already reset: 0 %, not 95 %" "$TH_OUT" '#[fg=green]  0%'
+assert_contains "  ...and its reset shows now" "$TH_OUT" '#[fg=green]now'
+assert_not_contains "no billing: no price" "$TH_OUT" 'CHF'
+footer quota-row 3
+assert_eq "no 3rd account: an empty line" "" "$TH_OUT"
+footer bogus
+assert_status "unknown part: exit 2" 2 "$TH_STATUS"
+
+harness_summary

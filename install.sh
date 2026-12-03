@@ -55,6 +55,8 @@ _link() {
 step "provider adapters"
 _deploy "$SCRIPT_DIR/providers/claude-statusline-command.sh" "$RUNTIME/providers/claude-statusline-command.sh"
 _deploy "$SCRIPT_DIR/providers/codex-statusline-command.sh" "$RUNTIME/providers/codex-statusline-command.sh"
+# tmux's footer, run by my-setup's tmux.conf (no link: tmux calls it in ~/opt)
+_deploy "$SCRIPT_DIR/providers/tmux-footer-command.sh" "$RUNTIME/providers/tmux-footer-command.sh"
 _link "$RUNTIME/providers/claude-statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 _link "$RUNTIME/providers/codex-statusline-command.sh" "$HOME/.codex/statusline-command.sh"
 
