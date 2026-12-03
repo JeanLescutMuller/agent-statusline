@@ -1,12 +1,26 @@
 # agent-statusline
 
-**One status line for both Claude Code and Codex CLI: the account's 5-hour and weekly quota, git status and more, the same three lines in both, no root needed.**
+**One status line for both Claude Code and Codex CLI: model, machine, folder, context, git status and more, no root needed.**
 
-Shared Claude Code / Codex status line: thin provider adapters around the same shell cache/format library and lazy caches. Claude keeps its three-line layout. Codex displays those same three lines as a one-line carousel, advancing every four seconds.
+Shared Claude Code / Codex status line: thin provider adapters around the same shell cache/format library and lazy caches. Claude shows two lines (since 2026-12-03, the user: the quotas, resets and memory moved to the tmux footer, below):
+
+```
+🤖 [A] Opus 5.5 (med)  🖥️  BabisNAS:~/dev/infra/my-setup
+💬 [█░░░░░░░] 13%  🆔 bb2bde5e  🌿 main
+```
+
+| Part | Color |
+|---|---|
+| `[A]` the account (`CLAUDE_ACCOUNT`, upper case) | bold |
+| the machine's name | its own color, from my-setup's `get_host_color` |
+| 💬 the context bar and % | green below 40%, yellow 40-89%, red from 90% |
+| 🆔 the session id's first 8 characters | dark gray |
+
+Codex displays three lines (model and place; session and resets; context, 5h, 7d, memory) as a one-line carousel, advancing every four seconds.
 
 Personal, user-space tool - safe to run on any machine you don't own (no root/sudo assumed anywhere, aside from Codex's own install).
 
-Display only (since 2026-11-07, agent-tracker v1): it runs no tracker code and writes nothing for another project. Usage tracking (quota percent, tokens and spend over time, pollers, telemetry, research, and the session files) is a separate project, [`agent-tracker`](https://github.com/JeanLescutMuller/agent-tracker) (was agent-usage-tracker, split out of this repo on 2026-09-30). The statusline is complete without it; with it, the Claude line shows the account's freshest quota reading. See "agent-tracker" below for the whole contract.
+Display only (since 2026-11-07, agent-tracker v1): it runs no tracker code and writes nothing for another project. Usage tracking (quota percent, tokens and spend over time, pollers, telemetry, research, and the session files) is a separate project, [`agent-tracker`](https://github.com/JeanLescutMuller/agent-tracker) (was agent-usage-tracker, split out of this repo on 2026-09-30). The statusline is complete without it; with it, a Claude session started without `CLAUDE_ACCOUNT` shows the account with the most room left, and the tmux footer shows every account's quota. See "agent-tracker" below for the whole contract.
 
 ## Usage
 
@@ -71,7 +85,7 @@ flowchart TB
 
     tick -->|"writes if fresher"| ccC
     pollers -->|"writes if fresher"| ccC
-    provclaude -->|"reads and displays"| ccC
+    provclaude -->|"reads (picks the account)"| ccC
 
     style tracker stroke-dasharray: 5 5
 ```
@@ -82,24 +96,23 @@ The whole contract between the two projects is one file, written by agent-tracke
 
 | Interface | Written by | Read by | What |
 |---|---|---|---|
-| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | Claude provider, every render | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4). Displayed after its `FOR_READERS.md` rule 8: a window whose `resets_at` has passed shows 0% (its reset shows `now`). A missing window: 0%. No file, or one `jq` cannot read as an object: the session's own stdin reading. |
-| (the same files, several accounts) | | Several Claude accounts (my-setup's `claude-account`, since 2026-11-19) | A session with `CLAUDE_ACCOUNT=<name>` shows its own account's file (same shape, plus `account_name`, `account`); without `CLAUDE_ACCOUNT` (a session started outside the wrapper): the account with the most room left (100 - max(5h %, 7d %); a tie: the first name; no file: `a`). Without its file, its own stdin reading. With more than one account, `[<name>]` follows the model, for every account. On the 3rd line, `/y%` in dark gray follows the 5h and the 7d numbers: y is the used % of all the accounts, this one included, weighed by account size (`src/statusline/account_weights`, `<name> <weight>` per line, 1 when absent; edit, then `install.sh`), each after rule 8 (nothing with a single account). |
+| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | Claude provider (only without `CLAUDE_ACCOUNT`), tmux footer | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4), read after its `FOR_READERS.md` rule 8 (a window whose `resets_at` has passed is at 0%; a missing window: 0%). The Claude status line no longer shows it (since 2026-12-03): it only picks the account of a session started without `CLAUDE_ACCOUNT`, the one with the most room left (100 - max(5h %, 7d %); a tie: the first name; no readable file: `a`). The tmux footer shows it for every account. |
 
 `AGENT_TRACKER_HOME` overrides the tracker's location (the tests point it at a temp dir). Before 2026-11-07, every render piped its payload into the tracker's `src/statusline_payload_reader.py` and printed its line, and touched `state/heartbeat/{claude,codex}` for the tracker's pollers; both are gone (the pollers read agent-tracker's own `last_seen.json`).
 
-**Why the Claude line shows the tracker's file, not its own stdin.** `rate_limits` on stdin is only *that session's* last-known reading, updated solely when that session gets a fresh API response, while the 5h/7d quota is account-wide: sessions showing their own stdin disagree. The tracker keeps the one "latest reading" file for the account, fed by every session's payload and by its poller, so every open session shows the same, freshest number. This repo keeps no copy of it. Within `rate_limits`, a missing window means none is open: 0%, as the API reports it.
+**Why the tmux footer shows the tracker's file, not a session's stdin.** `rate_limits` on stdin is only *that session's* last-known reading, updated solely when that session gets a fresh API response, while the 5h/7d quota is account-wide: sessions showing their own stdin disagree. The tracker keeps the one "latest reading" file for the account, fed by every session's payload and by its poller, so every open session shows the same, freshest number. This repo keeps no copy of it. Within `rate_limits`, a missing window means none is open: 0%, as the API reports it.
 
-| Installed | Claude quota display |
+| Installed | Claude quota display (tmux footer) |
 |---|---|
 | Both | The tracker's file: freshest of every session's stdin and its polls |
-| Statusline only | Each session's own stdin reading; `–` before its first message |
+| Statusline only | None (the Claude status line shows no quota since 2026-12-03) |
 | Tracker only | No display; `tick` still records each payload if my-setup's `statusLine` runs it |
 
 Codex never depends on the tracker: each Codex session shows its own payload's rate limits.
 
 ## tmux footer (since 2026-12-03)
 
-A 2-line tmux status bar, the same numbers as the Claude status line for every account at once. `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
+A 2-line tmux status bar: the machine's memory and CPU, and every Claude account's quota (the Claude status line showed them until 2026-12-03). `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
 
 ```
  [session]  BabisNAS  💾 9.0G/31.1G  ⚙️  CPU 13%        A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets: 2h, 3d20h, 3d (85 CHF)
@@ -154,7 +167,7 @@ Nothing is logged: a failed refresh shows as a stale or missing segment. Rerun t
 | Memory | machine | 30s | 1s |
 | Git | exact cwd | 8s | 1s |
 
-Claude quotas aren't in this table: every render reads agent-tracker's `quota_latest.<name>.json` (see "agent-tracker").
+Claude quotas aren't in this table: the tmux footer reads agent-tracker's `quota_latest.<name>.json` (see "agent-tracker").
 
 ## Codex status-line patch
 
@@ -178,7 +191,7 @@ Statusline architecture (runs on every render):
 - `src/statusline/cache.sh`: paths, freshness, locking, timeouts, atomic writes, and the spinner counter.
 - `src/statusline/format.sh`: shared colors, bars, limits, and Git formatting.
 - `src/statusline/refresh-*.sh`: one bounded refresh attempt, without cache policy.
-- `providers/claude-statusline-command.sh`: Claude adapter and multiline layout; the only file that touches agent-tracker (it reads `quota_latest.<name>.json`).
+- `providers/claude-statusline-command.sh`: Claude adapter and its two-line layout; reads agent-tracker's `quota_latest.<name>.json` only to pick the account when `CLAUDE_ACCOUNT` is not set.
 - `providers/codex-statusline-command.sh`: Codex adapter and one-line layout.
 - `install.sh` + `utils.sh`: deployment and the Codex config check - assumes a bare machine, no migration logic.
 - `uninstall.sh`: removes everything `install.sh` deploys; preserves `codex-patch/`; flags anything else left over as an orphan.

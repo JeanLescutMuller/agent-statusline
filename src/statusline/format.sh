@@ -2,6 +2,7 @@
 # Shared ANSI styling and segment formatting for both statusline providers.
 
 STATUSLINE_RESET=$'\033[0m'
+STATUSLINE_BOLD=$'\033[1m'
 STATUSLINE_GRAY_1=$'\033[97m'
 STATUSLINE_GRAY_2=$'\033[37m'
 STATUSLINE_GRAY_3=$'\033[38;5;250m'

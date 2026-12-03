@@ -38,7 +38,7 @@ pages 1/2/3 as they come up.
 | `test_cache.sh` | `src/statusline/cache.sh` - freshness, locking, refresh, host read |
 | `test_refresh_git.sh` | `src/statusline/refresh-git.sh` against real temp repos and a local bare remote |
 | `test_refresh_metrics.sh` | `src/statusline/refresh-metrics.sh` on the real host |
-| `test_provider_claude.sh` | `providers/claude-statusline-command.sh` end to end, including the `–` with no reading, cross-session convergence without the tracker, and the contract against a hand-written agent-tracker `quota_latest.json` (its reading wins, rule 8: a passed reset shows 0%, a broken file falls back to stdin), and that no heartbeat is written |
+| `test_provider_claude.sh` | `providers/claude-statusline-command.sh` end to end: the two lines (bold account label, host, path, context bar colors, short session id, branch; no quota, resets or memory), a minimal payload, and the account picked from a hand-written agent-tracker `quota_latest.<name>.json` when `CLAUDE_ACCOUNT` is not set (a broken file skipped, the file never written) |
 | `test_provider_codex.sh` | `providers/codex-statusline-command.sh` end to end, including the real carousel rotation, and that no heartbeat is written |
 | `test_install.sh` | `install.sh` - idempotency, Codex-absent skip, the real TOML-merge heredoc |
 | `test_uninstall.sh` | `uninstall.sh` - full removal, `codex-patch/` preserved, orphan reporting |
