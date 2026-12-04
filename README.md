@@ -11,7 +11,7 @@ Shared Claude Code / Codex status line: thin provider adapters around the same s
 
 | Part | Color |
 |---|---|
-| `[A]` the account (`CLAUDE_ACCOUNT`, set by my-setup's `claude` command, upper case; `[?]` when unset) | bold |
+| `[A]` the account, upper case: the one whose login the session uses, agent-tracker's `accounts.json` entry for `CLAUDE_CONFIG_DIR` (no `accounts.json`: `CLAUDE_ACCOUNT`); `[?]` when unknown | bold |
 | the machine's name | its own color, from my-setup's `get_host_color` |
 | 💬 the context bar and % | green below 40%, yellow 40-89%, red from 90% |
 | 🆔 the session id's first 8 characters | dark gray |
@@ -95,7 +95,8 @@ The whole contract between the two projects is one file, written by agent-tracke
 
 | Interface | Written by | Read by | What |
 |---|---|---|---|
-| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | tmux footer | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4), read after its `FOR_READERS.md` rule 8 (a window whose `resets_at` has passed is at 0%; a missing window: 0%). The Claude status line no longer reads it (since 2026-12-03): its account label comes only from `CLAUDE_ACCOUNT`. |
+| `$AGENT_TRACKER_HOME/data/claude/quota_latest.<name>.json` (one per Claude account; default `~/opt/agent-tracker`) | agent-tracker (`tick`, its pollers), temp + rename | tmux footer | The account's freshest 5h/7d reading: `{"ts","dt","source","machine","five_hour":{"used_percentage","resets_at"},"seven_day":{…}}`, the shape of stdin's `rate_limits` (agent-tracker's `IMPLEMENTATION.md` §4), read after its `FOR_READERS.md` rule 8 (a window whose `resets_at` has passed is at 0%; a missing window: 0%). The Claude status line no longer reads it (since 2026-12-03). |
+| `$AGENT_TRACKER_HOME/data/claude/accounts.json` | agent-tracker (`claude_accounts.py --cache`), temp + rename | Claude status line | `{"ts","accounts":{<config folder>:{"name","org_uuid"}}}`: the session's account is the entry for its `CLAUDE_CONFIG_DIR` (unset: `~/.claude`), the folder Claude takes its login from (agent-tracker `FOR_READERS.md` rule 19; 2026-12-04) |
 
 `AGENT_TRACKER_HOME` overrides the tracker's location (the tests point it at a temp dir). Before 2026-11-07, every render piped its payload into the tracker's `src/statusline_payload_reader.py` and printed its line, and touched `state/heartbeat/{claude,codex}` for the tracker's pollers; both are gone (the pollers read agent-tracker's own `last_seen.json`).
 

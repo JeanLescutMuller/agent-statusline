@@ -85,12 +85,24 @@ assert_contains "context defaults to 0%" "$TH_OUT" "0%"
 assert_eq "no error" "" "$TH_ERR"
 assert_file_missing "nothing is created under the tracker's directory" "$AGENT_TRACKER_HOME"
 
-section "the account label comes only from CLAUDE_ACCOUNT: unset or not a plain name, [?]"
+section "the account label: no accounts.json, CLAUDE_ACCOUNT; unset or not a plain name, [?]"
 CLAUDE_ACCOUNT=b run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
 assert_contains "CLAUDE_ACCOUNT=b: [B]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[B]"
 run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
 assert_contains "no CLAUDE_ACCOUNT: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
 CLAUDE_ACCOUNT='../x' run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
 assert_contains "a hostile CLAUDE_ACCOUNT: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
+
+section "the account label from the config folder (the user, 2026-12-04: Claude logs in with its folder; never a guess)"
+mkdir -p "$AGENT_TRACKER_HOME/data/claude"
+printf '{"ts":1,"accounts":{"/h/.claude/account-a":{"name":"a","org_uuid":"u1"},"/h/.claude/account-b":{"name":"b","org_uuid":"u2"}}}' \
+    > "$AGENT_TRACKER_HOME/data/claude/accounts.json"
+CLAUDE_CONFIG_DIR=/h/.claude/account-b/ CLAUDE_ACCOUNT=a run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
+assert_contains "folder account-b/ (trailing slash): [B], whatever CLAUDE_ACCOUNT says" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[B]"
+CLAUDE_CONFIG_DIR=/h/elsewhere CLAUDE_ACCOUNT=a run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
+assert_contains "a folder accounts.json does not know: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
+run_claude "$FIXTURES/claude-payload.json" "$plain_dir"
+assert_contains "no CLAUDE_CONFIG_DIR: the default folder, unknown here: [?]" "$(printf '%s\n' "$TH_OUT" | sed -n 1p)" "[?]"
+rm "$AGENT_TRACKER_HOME/data/claude/accounts.json"
 
 harness_summary

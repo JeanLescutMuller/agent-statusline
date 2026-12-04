@@ -7,10 +7,18 @@ source "$lib_dir/cache.sh"
 source "$lib_dir/format.sh"
 statusline_cache_init
 
-# The account's name: CLAUDE_ACCOUNT, set by my-setup's claude command (the selector, claude -p, --account).
-# Unset or not a plain name (a session started another way): "?" (the user, 2026-12-03; until then, the account
-# with the most room left, read from agent-tracker's quota files).
-account="${CLAUDE_ACCOUNT:-}"
+# The account's name, exact, never guessed (the user, 2026-12-04; agent-tracker FOR_READERS rule 19): Claude Code takes
+# its login from its config folder, so the name is agent-tracker's accounts.json entry for CLAUDE_CONFIG_DIR (unset:
+# ~/.claude); a folder not in it: "?". No accounts.json (a tracker from before 2026-11-19, or none): CLAUDE_ACCOUNT, set
+# by my-setup's claude command, else "?". Not a plain name: "?".
+accounts_json="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude/accounts.json"
+if [ -s "$accounts_json" ]; then
+    config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    while [ "${config_dir%/}" != "$config_dir" ]; do config_dir="${config_dir%/}"; done
+    account="$(jq -r --arg d "$config_dir" '.accounts[$d].name // ""' "$accounts_json" 2>/dev/null)"
+else
+    account="${CLAUDE_ACCOUNT:-}"
+fi
 case "$account" in ''|*[!a-z0-9_-]*) account="?" ;; esac
 now="$(date '+%s')"
 

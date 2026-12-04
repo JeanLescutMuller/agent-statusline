@@ -44,14 +44,16 @@ other_crossers="$(grep -rl 'codex-patch' "$REPO_ROOT" \
     | grep -v -e '^'"$REPO_ROOT"'/install.sh$' -e '^'"$REPO_ROOT"'/uninstall.sh$' || true)"
 assert_eq "no other top-level script references codex-patch/" "" "$other_crossers"
 
-section "boundary with agent-tracker: only the tmux footer touches it"
-# README.md's "agent-tracker": the tmux footer reads its
-# quota_latest.<name>.json; nothing else here knows the tracker exists, and no
-# script calls it (the statusLine chain is my-setup's).
+section "boundary with agent-tracker: the tmux footer, and the Claude status line's account label (accounts.json only)"
+# README.md's "agent-tracker": the tmux footer reads its quota files; the
+# Claude status line reads accounts.json for the session's account (2026-12-04);
+# nothing else here knows the tracker exists, and no script calls it (the
+# statusLine chain is my-setup's).
 # Comment lines are ignored.
 tracker_refs="$(grep -rn 'agent-tracker\|AGENT_TRACKER\|agent-usage-tracker\|AGENT_USAGE_TRACKER' "$REPO_ROOT/src" "$REPO_ROOT/providers" \
     "$REPO_ROOT/codex-patch" "$REPO_ROOT/install.sh" "$REPO_ROOT/uninstall.sh" 2>/dev/null \
-    | grep -v -e '^[^:]*:[0-9]*: *#' -e '^[^:]*/providers/tmux-footer-command.sh:' || true)"
+    | grep -v -e '^[^:]*:[0-9]*: *#' -e '^[^:]*/providers/tmux-footer-command.sh:' \
+        -e '^[^:]*/providers/claude-statusline-command.sh:[0-9]*:accounts_json="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude/accounts.json"$' || true)"
 assert_eq "no other code references agent-tracker" "" "$tracker_refs"
 old_refs="$(grep -rn 'agent-usage-tracker\|AGENT_USAGE_TRACKER\|statusline_payload_reader\|heartbeat' "$REPO_ROOT/src" "$REPO_ROOT/providers" \
     2>/dev/null || true)"
