@@ -2,6 +2,7 @@
 # tmux footer: the parts tmux shows in its 2-line status bar (my-setup's tmux.conf runs this every status-interval).
 #   tmux-footer-command.sh machine      -> the machine's name in its statusline colour, 💾 used/total GB, CPU %
 #   tmux-footer-command.sh quota-row N  -> the Nth Claude account (by name): "A  5h [bar] x%  7d [bar] y%  Resets: 5h, 7d, billing (price)"
+#                                          every field at a fixed width, so the rows line up
 # Prints tmux styles (#[fg=...]), not ANSI: format.sh's colour variables are replaced by tmux ones, so the thresholds,
 # bars and countdowns are the Claude status line's own.
 # Reads: resource-guard's state/now.tsv (memory and CPU, every 5 s; RESOURCE_GUARD_DIR), agent-tracker's
@@ -32,7 +33,7 @@ meter() {
     local label="$1" pct="$2" reset="$3" color bar
     if [ -z "$pct" ]; then
         statusline_bar 0 8 "" bar
-        printf '%s%s%s [%s] %s  –%s' "$STATUSLINE_GRAY_4" "$label" "$STATUSLINE_RESET" "$bar" "$STATUSLINE_GRAY_4" "$STATUSLINE_RESET"
+        printf '%s%s%s [%s] %s   –%s' "$STATUSLINE_GRAY_4" "$label" "$STATUSLINE_RESET" "$bar" "$STATUSLINE_GRAY_4" "$STATUSLINE_RESET"
         return
     fi
     [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -le "$now" ] && pct=0
@@ -75,6 +76,14 @@ machine() {
     printf '\n'
 }
 
+# pad <width> <styled text>: spaces before the text up to <width> visible characters (tmux #[...] styles not counted), so
+# the countdowns keep one width and the right-aligned rows line up (the user, 2026-12-04: "5h" vs "--", "3d" vs "16d").
+pad() {
+    local width="$1" text="$2" visible
+    visible="$(printf '%s' "$text" | sed 's/#\[[^]]*\]//g')"
+    printf '%*s%s' $((width - ${#visible} > 0 ? width - ${#visible} : 0)) '' "$text"
+}
+
 quota_row() {
     local n="$1" quota_dir name="" f p5="" r5="" p7="" r7="" bill_ts="" price="" five_part week_part
     quota_dir="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude"
@@ -96,7 +105,8 @@ quota_row() {
     statusline_reset_part "$now" "$r7" 604800 week_part
     printf '#[fg=brightwhite,bold]%s#[default]  %s  %s  %sResets: %s%s, %s%s, %s' \
         "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5")" "$(meter 7d "$p7" "$r7")" \
-        "$STATUSLINE_GRAY_4" "$five_part" "$STATUSLINE_GRAY_4" "$week_part" "$STATUSLINE_GRAY_4" "$(billing_part "${bill_ts:--}")"
+        "$STATUSLINE_GRAY_4" "$(pad 3 "$five_part")" "$STATUSLINE_GRAY_4" "$(pad 5 "$week_part")" "$STATUSLINE_GRAY_4" \
+        "$(pad 3 "$(billing_part "${bill_ts:--}")")"
     [ -n "${price:-}" ] && printf ' %s(%s)%s' "$STATUSLINE_GRAY_4" "$price" "$STATUSLINE_RESET"
     printf ' \n'
 }

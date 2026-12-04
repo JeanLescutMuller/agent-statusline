@@ -57,4 +57,15 @@ assert_eq "no 3rd account: an empty line" "" "$TH_OUT"
 footer bogus
 assert_status "unknown part: exit 2" 2 "$TH_STATUS"
 
+section "quota-row N: the rows line up (the user, 2026-12-04: right-aligned, a shorter countdown shifted the whole row)"
+printf '{"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
+    $((now + 5 * 3600)) $((now + 3 * 86400 + 10 * 3600)) > "$Q/quota_latest.a.json"
+printf '{"seven_day":{"used_percentage":5,"resets_at":%s}}' $((now + 6 * 86400)) > "$Q/quota_latest.b.json"
+printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' \
+    $((now + 3 * 86400)) $((now + 16 * 86400)) > "$Q/quota_rules.json"
+footer quota-row 1; row1="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
+footer quota-row 2; row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
+assert_eq "5h, 3d10h, 3d and --, 6d, 16d: the same width" "${#row1}" "${#row2}"
+assert_contains "  ...each countdown padded on the left" "$row2" 'Resets:  --,    6d, 16d (85 CHF)'
+
 harness_summary
