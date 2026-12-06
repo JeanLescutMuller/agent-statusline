@@ -47,7 +47,7 @@ assert_contains "account name in capitals" "$TH_OUT" '#[fg=brightwhite,bold]A#[d
 assert_contains "5h 75 %: yellow, padded to 3" "$TH_OUT" '#[fg=yellow] 75%'
 assert_contains "7d 8 %: green, padded to 3" "$TH_OUT" '#[fg=green]  8%'
 assert_contains "5h reset in 2 h" "$TH_OUT" '2h#[default]'
-assert_contains "billing in whole days, with its price" "$TH_OUT" '21d#[default] #[fg=colour247](85 CHF)'
+assert_contains "billing in days, with its price" "$TH_OUT" '21d#[default] #[fg=colour247](85 CHF)'
 footer quota-row 2
 assert_contains "a 5h window already reset: 0 %, not 95 %" "$TH_OUT" '#[fg=green]  0%'
 assert_contains "  ...and its reset shows now" "$TH_OUT" '#[fg=green]now'
@@ -65,7 +65,14 @@ printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"bi
     $((now + 3 * 86400)) $((now + 16 * 86400)) > "$Q/quota_rules.json"
 footer quota-row 1; row1="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
 footer quota-row 2; row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
-assert_eq "5h, 3d10h, 3d and --, 6d, 16d: the same width" "${#row1}" "${#row2}"
-assert_contains "  ...each countdown padded on the left" "$row2" 'Resets:  --,    6d, 16d (85 CHF)'
+assert_eq "5h, 3d, 3d and --, 6d, 16d: the same width" "${#row1}" "${#row2}"
+assert_contains "  ...each countdown padded on the left to 3" "$row2" 'Resets:  --,  6d, 16d (85 CHF)'
+
+section "quota-row N: every countdown in 3 characters, days down to 48 h, then hours, then minutes (the user, 2026-12-06)"
+printf '{"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
+    $((now + 20 * 60)) $((now + 30 * 3600)) > "$Q/quota_latest.a.json"
+printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' $((now + 10 * 3600)) > "$Q/quota_rules.json"
+footer quota-row 1
+assert_contains "5h in 20 min, 7d in 30 h, billing in 10 h" "$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')" 'Resets: 20m, 30h, 10h (85 CHF)'
 
 harness_summary

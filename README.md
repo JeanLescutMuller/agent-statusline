@@ -115,14 +115,14 @@ Codex never depends on the tracker: each Codex session shows its own payload's r
 A 2-line tmux status bar: the machine's memory and CPU, and every Claude account's quota (the Claude status line showed them until 2026-12-03). `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
 
 ```
- [session]  BabisNAS  💾 9.0G/31.1G  ⚙️  CPU 13%        A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets: 2h, 3d20h, 3d (85 CHF)
- 0:bash  1:claude …                                    B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets: 3h, 5d7h, 16d (85 CHF)
+ [session]  BabisNAS  💾 9.0G/31.1G  ⚙️  CPU 13%        A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets:  2h,  4d,  3d (85 CHF)
+ 0:bash  1:claude …                                    B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets:  3h,  5d, 16d (85 CHF)
 ```
 
 | Part | Command | Reads |
 |---|---|---|
 | machine name (its host colour), memory used/total, CPU % | `tmux-footer-command.sh machine` | resource-guard's `~/opt/resource-guard/state/now.tsv` (every 5 s; `RESOURCE_GUARD_DIR`): older than 30 s = gray with its age; missing: the name only |
-| one row per Claude account (the Nth by name): 5h, 7d, their resets, the billing day in days and its price | `tmux-footer-command.sh quota-row N` | agent-tracker's `quota_latest.<name>.json` (rule 8: a window already reset = 0%, `now`) and `quota_rules.json` (`billing.next_ts`, `billing.price`; none: no billing part) |
+| one row per Claude account (the Nth by name): 5h, 7d, their resets and the billing day as countdowns of at most 3 characters (days, then hours under 48 h, then minutes under 1 h), the billing price | `tmux-footer-command.sh quota-row N` | agent-tracker's `quota_latest.<name>.json` (rule 8: a window already reset = 0%, `now`) and `quota_rules.json` (`billing.next_ts`, `billing.price`; none: no billing part) |
 
 Tested by `tests/test_provider_tmux.sh`.
 

@@ -42,17 +42,6 @@ meter() {
     printf '%s%s%s [%s] %s%3s%%%s' "$color" "$label" "$STATUSLINE_RESET" "$bar" "$color" "$pct" "$STATUSLINE_RESET"
 }
 
-# billing_part <reset_ts>: whole days until the monthly billing (the user, 2026-12-03: "21d"), coloured like the
-# other resets (statusline_reset_severity_color, over a 30-day period).
-billing_part() {
-    local reset="$1" remain color
-    [[ "$reset" =~ ^[0-9]+$ ]] || { printf '%s--%s' "$STATUSLINE_GRAY_4" "$STATUSLINE_RESET"; return; }
-    remain=$((reset - now))
-    if [ "$remain" -le 0 ]; then printf '%snow%s' "$STATUSLINE_GREEN" "$STATUSLINE_RESET"; return; fi
-    statusline_reset_severity_color "$remain" 2592000 color
-    printf '%s%sd%s' "$color" $(( (remain + 43200) / 86400 )) "$STATUSLINE_RESET"
-}
-
 machine() {
     local color age ts="" cpu="" total="" used="" mem_pct
     statusline_read_host
@@ -77,7 +66,8 @@ machine() {
 }
 
 # pad <width> <styled text>: spaces before the text up to <width> visible characters (tmux #[...] styles not counted), so
-# the countdowns keep one width and the right-aligned rows line up (the user, 2026-12-04: "5h" vs "--", "3d" vs "16d").
+# the countdowns keep one width (3: statusline_format_remaining) and the right-aligned rows line up (the user, 2026-12-04:
+# "5h" vs "--", "3d" vs "16d").
 pad() {
     local width="$1" text="$2" visible
     visible="$(printf '%s' "$text" | sed 's/#\[[^]]*\]//g')"
@@ -85,7 +75,7 @@ pad() {
 }
 
 quota_row() {
-    local n="$1" quota_dir name="" f p5="" r5="" p7="" r7="" bill_ts="" price="" five_part week_part
+    local n="$1" quota_dir name="" f p5="" r5="" p7="" r7="" bill_ts="" price="" five_part week_part bill_part
     quota_dir="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude"
     # the Nth account by name (a, b, ...): one row each
     for f in "$quota_dir"/quota_latest.*.json; do
@@ -103,10 +93,11 @@ quota_row() {
         | sub("^(?<c>[A-Z]+) (?<n>[0-9]+)(\\.00)?$"; "\(.n) \(.c)"))"' "$quota_dir/quota_rules.json" 2>/dev/null)
     statusline_reset_part "$now" "$r5" 18000 five_part
     statusline_reset_part "$now" "$r7" 604800 week_part
+    statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part   # the monthly billing, over a 30-day period
     printf '#[fg=brightwhite,bold]%s#[default]  %s  %s  %sResets: %s%s, %s%s, %s' \
         "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5")" "$(meter 7d "$p7" "$r7")" \
-        "$STATUSLINE_GRAY_4" "$(pad 3 "$five_part")" "$STATUSLINE_GRAY_4" "$(pad 5 "$week_part")" "$STATUSLINE_GRAY_4" \
-        "$(pad 3 "$(billing_part "${bill_ts:--}")")"
+        "$STATUSLINE_GRAY_4" "$(pad 3 "$five_part")" "$STATUSLINE_GRAY_4" "$(pad 3 "$week_part")" "$STATUSLINE_GRAY_4" \
+        "$(pad 3 "$bill_part")"
     [ -n "${price:-}" ] && printf ' %s(%s)%s' "$STATUSLINE_GRAY_4" "$price" "$STATUSLINE_RESET"
     printf ' \n'
 }

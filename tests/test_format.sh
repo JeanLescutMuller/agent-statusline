@@ -83,13 +83,17 @@ statusline_spinner_frame 0 out; assert_eq "frame 0 picks the 1st glyph" "⠋" "$
 section "statusline_format_remaining"
 statusline_format_remaining 0 out; assert_eq "0s floors to 1m, never 0m" "1m" "$out"
 statusline_format_remaining -100 out; assert_eq "negative input clamps to 0 -> 1m" "1m" "$out"
-statusline_format_remaining 30 out; assert_eq "30s rounds to 1m" "1m" "$out"
 statusline_format_remaining 90 out; assert_eq "90s rounds to 2m" "2m" "$out"
+statusline_format_remaining 3569 out; assert_eq "59m29s: 59m" "59m" "$out"
 statusline_format_remaining 3599 out; assert_eq "59m59s rounds up into 1h" "1h" "$out"
-statusline_format_remaining 4200 out; assert_eq "70m rounds to 1h" "1h" "$out"
-statusline_format_remaining 86399 out; assert_eq "23h59m59s rounds up into 1d" "1d" "$out"
-statusline_format_remaining 90000 out; assert_eq "25h formats as 1d1h" "1d1h" "$out"
-statusline_format_remaining 399600 out; assert_eq "4d15h formats with no space" "4d15h" "$out"
+statusline_format_remaining 90000 out; assert_eq "25h: hours under 48 h" "25h" "$out"
+statusline_format_remaining 170999 out; assert_eq "47h29m: 47h" "47h" "$out"
+statusline_format_remaining 171000 out; assert_eq "47h30m rounds to 48 h: days" "2d" "$out"
+statusline_format_remaining 399600 out; assert_eq "4d15h rounds to 5d" "5d" "$out"
+statusline_format_remaining 2592000 out; assert_eq "30 days: 30d" "30d" "$out"
+for t in 1 59 3600 86400 172800 604800 2592000 8553600; do
+    statusline_format_remaining "$t" out; assert_eq "${t}s fits in 3 characters" "1" "$(( ${#out} <= 3 ))"
+done
 
 section "statusline_reset_severity_color (period=1000 for round numbers)"
 statusline_reset_severity_color 0 1000 out; assert_eq "0% remaining is green" "$STATUSLINE_GREEN" "$out"

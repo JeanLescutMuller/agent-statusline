@@ -33,37 +33,17 @@ statusline_spinner_frame() {
     printf -v "$output_name" '%s' "${STATUSLINE_SPINNER_FRAMES[$index]}"
 }
 
-# statusline_format_remaining - render a countdown in seconds as the
-# smallest unit that stays readable ("45m", "4h", "4d15h"), rounding to the
-# nearest unit at whatever granularity is displayed rather than truncating,
-# so e.g. 23h59m shows as "1d" instead of "0d23h".
+# statusline_format_remaining - a countdown in seconds in at most 3 characters, the finest unit that fits (the user,
+# 2026-12-06: one function for every countdown): minutes under 1 h ("1m".."59m"), hours under 48 h ("1h".."47h"),
+# days from then ("2d".."99d"); each rounded to the nearest unit, never "0m".
 statusline_format_remaining() {
-    local remain="$1" output_name="$2"
-    local minutes hours days rem_hours result
+    local remain="$1" output_name="$2" minutes hours result
     [ "$remain" -lt 0 ] && remain=0
-
-    minutes=$(( (remain + 30) / 60 ))
-    [ "$minutes" -lt 1 ] && minutes=1
-
-    if [ "$minutes" -lt 60 ]; then
-        result="${minutes}m"
-    else
-        hours=$(( (remain + 1800) / 3600 ))
-        if [ "$hours" -lt 24 ]; then
-            result="${hours}h"
-        else
-            days=$(( remain / 86400 ))
-            rem_hours=$(( (remain % 86400 + 1800) / 3600 ))
-            if [ "$rem_hours" -ge 24 ]; then
-                days=$((days + 1))
-                rem_hours=0
-            fi
-            if [ "$rem_hours" -eq 0 ]; then
-                result="${days}d"
-            else
-                result="${days}d${rem_hours}h"
-            fi
-        fi
+    minutes=$(( (remain + 30) / 60 )); [ "$minutes" -lt 1 ] && minutes=1
+    hours=$(( (remain + 1800) / 3600 ))
+    if [ "$minutes" -lt 60 ]; then result="${minutes}m"
+    elif [ "$hours" -lt 48 ]; then result="${hours}h"
+    else result="$(( (remain + 43200) / 86400 ))d"
     fi
     printf -v "$output_name" '%s' "$result"
 }
@@ -109,7 +89,7 @@ statusline_reset_part() {
     printf -v "$output_name" '%s' "${color}${text}${STATUSLINE_RESET}"
 }
 
-# statusline_resets_segment - an always-visible "Resets: 4h, 4d15h" summary,
+# statusline_resets_segment - an always-visible "Resets: 4h, 5d" summary,
 # each value colored by how close its own limit is to resetting.
 statusline_resets_segment() {
     local now="$1" five_reset="$2" week_reset="$3" output_name="$4"
