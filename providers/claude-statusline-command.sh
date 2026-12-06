@@ -1,5 +1,6 @@
 #!/bin/bash
-# Claude payload adapter and two-line renderer backed by shared lazy caches.
+# Claude payload adapter and two-line renderer backed by shared lazy caches. No quota, resets or memory here since
+# 2026-12-03 (the user): the tmux footer (providers/tmux-footer-command.sh) shows them for every account.
 set -uo pipefail
 
 lib_dir="${STATUSLINE_LIB_DIR:-$HOME/opt/agent-statusline/src/statusline}"
@@ -43,19 +44,24 @@ effort="${values[1]:-}"
 cwd="${values[2]:-?}"
 session_id="${values[3]:-}"
 context_pct="${values[4]:-0}"
-# Quotas, resets and memory are not shown here since 2026-12-03 (the user): my-setup's tmux footer
-# (providers/tmux-footer-command.sh) shows them for every account. statusline_common_segments still
-# sets them (the Codex provider shows them); they are unused here.
-five_pct=""; week_pct=""
 
 model_display="$model"
 [ -n "$effort" ] && model_display="$model ($effort)"
 account_label="$(printf '%s' "$account" | tr '[:lower:]' '[:upper:]')"
 
-statusline_common_segments
+git_cache="$STATUSLINE_STATE_DIR/git/cwd${cwd}/status"
+statusline_refresh_if_stale "$git_cache" 8 "git-cwd${cwd//\//-}" 3 1 "$now" bash "$lib_dir/refresh-git.sh" "$cwd"
+branch="" untracked=0 unstaged=0 staged=0 conflicts=0 ahead=0 behind=0
+[ -f "$git_cache" ] && IFS="$STATUSLINE_FIELD_SEPARATOR" \
+    read -r branch untracked unstaged staged conflicts ahead behind < "$git_cache"
+statusline_git_segment "$branch" "$untracked" "$unstaged" "$staged" "$conflicts" "$ahead" "$behind" git_segment
+statusline_read_host
+printf -v host_color '\033[38;5;%sm' "$STATUSLINE_HOST_COLOR"
+statusline_display_path "$cwd" display_cwd
+statusline_meter_segment 💬 "$context_pct" 40 context_segment
 
 # 🤖 [A] Opus 5.5 (med)  🖥️  BabisNAS:~/dev/infra/my-setup
 # 💬 [█░░░░░░░] 13%  🆔 bb2bde5e  🌿 main
 # Two spaces after 🖥️: terminals draw it one column wide.
 printf '%s\n' "${STATUSLINE_GRAY_1}🤖 ${STATUSLINE_BOLD}[${account_label}]${STATUSLINE_RESET}${STATUSLINE_GRAY_1} ${model_display}${STATUSLINE_RESET}  ${host_color}🖥️  ${STATUSLINE_HOSTNAME}${STATUSLINE_RESET}${STATUSLINE_GRAY_2}:${display_cwd}${STATUSLINE_RESET}"
-printf '%s\n' "${context_segment}  ${STATUSLINE_GRAY_4}🆔 ${session_id:0:8}${STATUSLINE_RESET}  ${git_segment#    }"
+printf '%s\n' "${context_segment}  ${STATUSLINE_GRAY_4}🆔 ${session_id:0:8}${STATUSLINE_RESET}  ${git_segment}"

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Shared ANSI styling and segment formatting for both statusline providers.
+# Shared ANSI styling and segment formatting for the Claude status line
+# (providers/claude-statusline-command.sh) and the tmux footer (providers/tmux-footer-command.sh).
 
 STATUSLINE_RESET=$'\033[0m'
 STATUSLINE_BOLD=$'\033[1m'
@@ -15,8 +16,6 @@ STATUSLINE_CYAN=$'\033[38;5;51m'
 STATUSLINE_PURPLE=$'\033[38;5;141m'
 STATUSLINE_BAR_EMPTY=$'\033[38;5;238m'
 
-STATUSLINE_SPINNER_FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
-
 statusline_display_path() {
     local path="$1" output_name="$2" display
     case "$path" in
@@ -25,12 +24,6 @@ statusline_display_path() {
         *) display="$path" ;;
     esac
     printf -v "$output_name" '%s' "$display"
-}
-
-statusline_spinner_frame() {
-    local now="$1" output_name="$2"
-    local index=$(( (10#$now) % 10 ))
-    printf -v "$output_name" '%s' "${STATUSLINE_SPINNER_FRAMES[$index]}"
 }
 
 # statusline_format_remaining - a countdown in seconds in at most 3 characters, the finest unit that fits (the user,
@@ -68,7 +61,7 @@ statusline_reset_severity_color() {
     printf -v "$output_name" '%s' "$selected_color"
 }
 
-# statusline_reset_part - one "<color>4h</>" value for statusline_resets_segment.
+# statusline_reset_part - one "<color>4h</>" countdown (the tmux footer's quota rows).
 # period is the limit's own window in seconds (18000 for 5h, 604800 for 7d),
 # used only to scale statusline_reset_severity_color's thresholds.
 statusline_reset_part() {
@@ -87,17 +80,6 @@ statusline_reset_part() {
         statusline_format_remaining "$remain" text
     fi
     printf -v "$output_name" '%s' "${color}${text}${STATUSLINE_RESET}"
-}
-
-# statusline_resets_segment - an always-visible "Resets: 4h, 5d" summary,
-# each value colored by how close its own limit is to resetting.
-statusline_resets_segment() {
-    local now="$1" five_reset="$2" week_reset="$3" output_name="$4"
-    local five_part week_part
-    statusline_reset_part "$now" "$five_reset" 18000 five_part
-    statusline_reset_part "$now" "$week_reset" 604800 week_part
-    printf -v "$output_name" '%s' \
-        "${STATUSLINE_GRAY_4}Resets: ${STATUSLINE_RESET}${five_part}${STATUSLINE_GRAY_4}, ${STATUSLINE_RESET}${week_part}"
 }
 
 statusline_severity_color() {
@@ -150,49 +132,6 @@ statusline_git_segment() {
     [ "$behind" -gt 0 ] && sync="${sync}⇣${behind}"
     [ -n "$sync" ] && sync=" ${STATUSLINE_PURPLE}${sync}${STATUSLINE_GRAY_3}"
     [ "$conflicts" -gt 0 ] && conflict=" ${STATUSLINE_RED}(✖${conflicts})${STATUSLINE_GRAY_3}"
-    result="    ${STATUSLINE_GRAY_3}🌿 ${branch}${working}${sync}${conflict}${STATUSLINE_RESET}"
+    result="${STATUSLINE_GRAY_3}🌿 ${branch}${working}${sync}${conflict}${STATUSLINE_RESET}"
     printf -v "$output_name" '%s' "$result"
-}
-
-# statusline_common_segments - the metrics/git/host-color/path/limit segment
-# assembly shared byte-for-byte by both providers. Not a general-purpose
-# primitive like the functions above (no output_name params, unlike the rest
-# of this file) - it reads $cwd/$now/$context_pct/$five_pct/
-# $week_pct/$lib_dir and sets $git_segment/$host_color/
-# $display_cwd/$context_segment/$five_segment/$week_segment/$memory_segment
-# by relying on the caller already using those exact names (both providers
-# do, by convention), since explicit passing of 7 inputs + 7 outputs would be
-# far noisier than the two identically-named call sites it serves.
-statusline_common_segments() {
-    local metrics_cache="$STATUSLINE_STATE_DIR/system/metrics"
-    statusline_refresh_if_stale "$metrics_cache" 30 system-metrics 3 1 "$now" \
-        bash "$lib_dir/refresh-metrics.sh"
-    local mem_used="" mem_total="" mem_pct=0
-    if [ -f "$metrics_cache" ]; then
-        IFS="$STATUSLINE_FIELD_SEPARATOR" read -r mem_used mem_total mem_pct < "$metrics_cache"
-    fi
-
-    local git_cache="$STATUSLINE_STATE_DIR/git/cwd${cwd}/status"
-    statusline_refresh_if_stale "$git_cache" 8 "git-cwd${cwd//\//-}" 3 1 "$now" \
-        bash "$lib_dir/refresh-git.sh" "$cwd"
-    local branch="" untracked=0 unstaged=0 staged=0 conflicts=0 ahead=0 behind=0
-    [ -f "$git_cache" ] && IFS="$STATUSLINE_FIELD_SEPARATOR" \
-        read -r branch untracked unstaged staged conflicts ahead behind < "$git_cache"
-    statusline_git_segment "$branch" "$untracked" "$unstaged" "$staged" \
-        "$conflicts" "$ahead" "$behind" git_segment
-
-    statusline_read_host
-    printf -v host_color '\033[38;5;%sm' "$STATUSLINE_HOST_COLOR"
-    statusline_display_path "$cwd" display_cwd
-
-    statusline_meter_segment 💬 "$context_pct" 40 context_segment
-    statusline_meter_segment 5h "$five_pct" 70 five_segment
-    statusline_meter_segment 7d "$week_pct" 70 week_segment
-
-    memory_segment=""
-    if [ -n "$mem_used" ] && [ -n "$mem_total" ]; then
-        local memory_color
-        statusline_severity_color "$mem_pct" 70 memory_color
-        memory_segment="    ${memory_color}💾 ${mem_used}G/${mem_total}G${STATUSLINE_RESET}"
-    fi
 }

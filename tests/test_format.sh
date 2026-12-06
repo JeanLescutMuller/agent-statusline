@@ -75,11 +75,6 @@ assert_contains "behind count shown" "$out" "⇣6"
 statusline_git_segment "main" 0 0 0 2 0 0 out
 assert_contains "conflict count shown" "$out" "✖2"
 
-section "statusline_spinner_frame"
-statusline_spinner_frame 3 out; assert_eq "frame 3 picks the 4th glyph" "⠸" "$out"
-statusline_spinner_frame 13 out; assert_eq "wraps around every 10 seconds" "⠸" "$out"
-statusline_spinner_frame 0 out; assert_eq "frame 0 picks the 1st glyph" "⠋" "$out"
-
 section "statusline_format_remaining"
 statusline_format_remaining 0 out; assert_eq "0s floors to 1m, never 0m" "1m" "$out"
 statusline_format_remaining -100 out; assert_eq "negative input clamps to 0 -> 1m" "1m" "$out"
@@ -116,11 +111,5 @@ statusline_reset_part 0 2000 18000 out
 assert_contains "future reset formats the countdown" "$(strip_ansi "$out")" "33m"
 assert_contains "...colored by its own severity" "$out" "$STATUSLINE_GRAY_1"
 
-section "statusline_resets_segment"
-statusline_resets_segment 0 2000 14400 out
-plain="$(strip_ansi "$out")"
-assert_eq "assembles both values behind a gray label" "Resets: 33m, 4h" "$plain"
-statusline_resets_segment 0 "" "" out
-assert_eq "both unknown falls back to two placeholders" "Resets: --, --" "$(strip_ansi "$out")"
 
 harness_summary

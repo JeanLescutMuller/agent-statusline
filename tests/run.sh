@@ -1,10 +1,7 @@
 #!/bin/bash
 # Runs every tests/test_*.sh, aggregates pass/fail, prints a summary.
 # Each test file is also independently runnable: bash tests/test_x.sh
-#
-# Slowest files: test_provider_codex.sh polls the real carousel rotation
-# (bounded, up to ~1 minute total across its sections) - the rest finish in
-# well under a second each. Total suite runtime is usually under a minute.
+# Each file finishes in a few seconds at most.
 set -uo pipefail
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"

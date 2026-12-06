@@ -1,5 +1,6 @@
 #!/bin/bash
-# Shared lazy cache primitives for Claude and Codex statusline renderers.
+# Shared lazy cache primitives for the Claude status line (its git cache) and the host read (the Claude status line
+# and the tmux footer).
 
 STATUSLINE_RUNTIME_DIR="${STATUSLINE_RUNTIME_DIR:-$HOME/opt/agent-statusline}"
 STATUSLINE_STATE_DIR="$STATUSLINE_RUNTIME_DIR/state"
@@ -85,24 +86,6 @@ statusline_refresh_if_stale() {
         rm -f "${cache_file}.tmp"
     fi
     statusline_lock_release
-}
-
-# statusline_advance_spin_index - a persisted counter, +1 mod 10 per render,
-# so the spinner moves every render: `now % 10` freezes when refreshInterval
-# is 10. No lock: a lost increment is invisible.
-statusline_advance_spin_index() {
-    local provider="$1" output_name="$2"
-    local spin_dir="$STATUSLINE_STATE_DIR/spin" spin_file current next
-    mkdir -p "$spin_dir"
-    spin_file="$spin_dir/$provider"
-    current=""
-    [ -f "$spin_file" ] && IFS= read -r current < "$spin_file"
-    case "$current" in
-        ''|*[!0-9]*) current=0 ;;
-    esac
-    next=$(( (current + 1) % 10 ))
-    printf '%s\n' "$next" > "$spin_file" 2>/dev/null || true
-    printf -v "$output_name" '%s' "$next"
 }
 
 # Sets STATUSLINE_HOSTNAME (the machine's name, "?" when it has none) and

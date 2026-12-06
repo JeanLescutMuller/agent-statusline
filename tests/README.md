@@ -5,25 +5,16 @@ helper (`assert_eq`, `assert_contains`, `assert_file_exists`, ...) styled
 after `utils.sh`'s own color/step conventions.
 
 ```bash
-bash tests/run.sh          # everything, ~20-60s (see below)
+bash tests/run.sh          # everything, a few seconds
 bash tests/test_format.sh  # one file at a time; each is independently runnable
 ```
 
 Every test is hermetic: real temp git repos, a real local bare "remote", and
-a temp `$HOME` - nothing here touches your actual `~/.claude`, `~/.codex`, or
-`~/opt/agent-statusline`. `test_provider_codex.sh` is the slow one: the
-Codex adapter's carousel page is chosen from the real wall clock (not the
-payload), so a few sections poll for real, bounded at 13s each, to observe
-pages 1/2/3 as they come up.
+a temp `$HOME` - nothing here touches your actual `~/.claude` or
+`~/opt/agent-statusline`.
 
 ## What's intentionally not covered
 
-- The real `git clone` + `cargo build` path in
-  `codex-patch/install-codex-statusline-patch.sh` - network- and
-  minutes-of-compile-time-heavy, doesn't belong in a test suite. Its guard
-  clauses (missing binary, unsupported version, missing patch file, and the
-  important idempotent already-installed short-circuit) are covered in
-  `test_codex_patch_guards.sh` without ever reaching that path.
 - agent-tracker itself. `test_provider_claude.sh` covers this repo's side
   of the contract against a hand-written `quota_latest.json` (its reading
   shown, a passed reset at 0%, a missing window at 0%, an absent or broken
@@ -37,14 +28,11 @@ pages 1/2/3 as they come up.
 | `test_format.sh` | `src/statusline/format.sh` - pure functions, including the `–` for a missing quota reading |
 | `test_cache.sh` | `src/statusline/cache.sh` - freshness, locking, refresh, host read |
 | `test_refresh_git.sh` | `src/statusline/refresh-git.sh` against real temp repos and a local bare remote |
-| `test_refresh_metrics.sh` | `src/statusline/refresh-metrics.sh` on the real host |
 | `test_provider_claude.sh` | `providers/claude-statusline-command.sh` end to end: the two lines (bold account label, host, path, context bar colors, short session id, branch; no quota, resets or memory), a minimal payload, the account label from `CLAUDE_ACCOUNT` only (`[?]` when unset or not a plain name), and nothing created under agent-tracker's directory |
-| `test_provider_codex.sh` | `providers/codex-statusline-command.sh` end to end, including the real carousel rotation, and that no heartbeat is written |
-| `test_install.sh` | `install.sh` - idempotency, Codex-absent skip, the real TOML-merge heredoc |
-| `test_uninstall.sh` | `uninstall.sh` - full removal, `codex-patch/` preserved, orphan reporting |
-| `test_codex_patch_guards.sh` | `codex-patch/install-codex-statusline-patch.sh` guard clauses only |
+| `test_install.sh` | `install.sh` - what it deploys (the lib, the Claude status line's symlink, the tmux footer), idempotency, a stale copy replaced by the symlink |
+| `test_uninstall.sh` | `uninstall.sh` - full removal, orphan reporting |
 | `test_utils.sh` | `utils.sh` |
-| `test_repo_hygiene.sh` | `bash -n` on every script, shellcheck if installed, and the `codex-patch/` vs `src/statusline/`+`providers/` boundary, and that only the tmux footer touches agent-tracker, and nothing calls its old reader or keeps a heartbeat |
+| `test_repo_hygiene.sh` | `bash -n` on every script, shellcheck if installed, that only the tmux footer (and the Claude status line's accounts.json) touches agent-tracker, and nothing calls its old reader or keeps a heartbeat |
 
 ## Fixtures
 

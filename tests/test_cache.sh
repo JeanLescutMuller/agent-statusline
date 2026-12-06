@@ -89,29 +89,6 @@ assert_eq "a hung refresh is killed and the previous value is kept" "new-value" 
 [ "$elapsed" -le 4 ]
 assert_status "the 1s timeout is enforced (didn't wait for the 10s sleep)" 0 $?
 
-section "statusline_advance_spin_index"
-th_tmp_runtime
-source "$REPO_ROOT/src/statusline/cache.sh"
-statusline_cache_init
-
-statusline_advance_spin_index claude out
-assert_eq "first call starts at 1 (no prior state)" "1" "$out"
-statusline_advance_spin_index claude out
-assert_eq "second call advances to 2" "2" "$out"
-
-printf '9\n' > "$STATUSLINE_STATE_DIR/spin/claude"
-statusline_advance_spin_index claude out
-assert_eq "wraps from 9 back to 0" "0" "$out"
-
-printf 'garbage\n' > "$STATUSLINE_STATE_DIR/spin/claude"
-statusline_advance_spin_index claude out
-assert_eq "a corrupt counter file resets to 1 instead of erroring" "1" "$out"
-
-statusline_advance_spin_index codex codex_out
-assert_eq "a different provider gets its own independent counter" "1" "$codex_out"
-statusline_advance_spin_index claude out
-assert_eq "...and doesn't disturb claude's own counter" "2" "$out"
-
 section "statusline_read_host"
 th_tmp_runtime
 source "$REPO_ROOT/src/statusline/cache.sh"
