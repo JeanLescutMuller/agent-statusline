@@ -48,10 +48,13 @@ assert_contains "5h 75 %: yellow, padded to 3" "$TH_OUT" '#[fg=yellow] 75%'
 assert_contains "7d 8 %: green, padded to 3" "$TH_OUT" '#[fg=green]  8%'
 assert_contains "5h reset in 2 h" "$TH_OUT" '2h#[default]'
 assert_contains "billing in days, with its price" "$TH_OUT" '21d#[default] #[fg=colour247](85 CHF)'
+row1="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
 footer quota-row 2
 assert_contains "a 5h window already reset: 0 %, not 95 %" "$TH_OUT" '#[fg=green]  0%'
 assert_contains "  ...and its reset shows now" "$TH_OUT" '#[fg=green]now'
 assert_not_contains "no billing: no price" "$TH_OUT" 'CHF'
+row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
+assert_eq "one account billed, the other not: still the same width (padded blank, not omitted)" "${#row1}" "${#row2}"
 footer quota-row 3
 assert_eq "no 3rd account: an empty line" "" "$TH_OUT"
 footer bogus

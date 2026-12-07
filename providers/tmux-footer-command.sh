@@ -88,9 +88,17 @@ quota_row() {
         .seven_day.resets_at] | map(if . == null then "-" else (if type == "number" then floor else . end | tostring) end)
         | join(" ")' "$f" 2>/dev/null)
     [ "$p5" = - ] && p5=""; [ "$p7" = - ] && p7=""
-    # billing: quota_rules.json's stated day and price ("CHF 85.00" shown as "85 CHF"); null on a machine without it
+    # billing: quota_rules.json's stated day and price ("CHF 85.00" shown as "85 CHF"); null on a machine without it,
+    # or on an account with no current subscription (billing.json has no day_of_month for it)
     read -r bill_ts price < <(jq -r --arg a "$name" '.accounts[$a].billing // {} | "\(.next_ts // "-") \(.price // ""
         | sub("^(?<c>[A-Z]+) (?<n>[0-9]+)(\\.00)?$"; "\(.n) \(.c)"))"' "$quota_dir/quota_rules.json" 2>/dev/null)
+    # price width: the widest "(<price>)" over every account in quota_rules.json, so a row without one (no current
+    # subscription) still ends at the same column as a row with one (the user, 2026-12-07: account a cancelled,
+    # right-aligned so its shorter row shifted right of b's)
+    price_width=$(jq -r '[.accounts[].billing.price // empty
+        | sub("^(?<c>[A-Z]+) (?<n>[0-9]+)(\\.00)?$"; "(\(.n) \(.c))") | length] | max // 0' \
+        "$quota_dir/quota_rules.json" 2>/dev/null)
+    [[ "$price_width" =~ ^[0-9]+$ ]] || price_width=0
     statusline_reset_part "$now" "$r5" 18000 five_part
     statusline_reset_part "$now" "$r7" 604800 week_part
     statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part   # the monthly billing, over a 30-day period
@@ -98,7 +106,8 @@ quota_row() {
         "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5")" "$(meter 7d "$p7" "$r7")" \
         "$STATUSLINE_GRAY_4" "$(pad 3 "$five_part")" "$STATUSLINE_GRAY_4" "$(pad 3 "$week_part")" "$STATUSLINE_GRAY_4" \
         "$(pad 3 "$bill_part")"
-    [ -n "${price:-}" ] && printf ' %s(%s)%s' "$STATUSLINE_GRAY_4" "$price" "$STATUSLINE_RESET"
+    [ "$price_width" -gt 0 ] && printf ' %s%s%s' "$STATUSLINE_GRAY_4" \
+        "$(pad "$price_width" "${price:+($price)}")" "$STATUSLINE_RESET"
     printf ' \n'
 }
 
