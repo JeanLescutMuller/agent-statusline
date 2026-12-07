@@ -2,7 +2,9 @@
 # tmux footer: the parts tmux shows in its 2-line status bar (my-setup's tmux.conf runs this every status-interval).
 #   tmux-footer-command.sh machine      -> the machine's name in its statusline colour, 💾 used/total GB, CPU %
 #   tmux-footer-command.sh quota-row N  -> the Nth Claude account (by name): "A  5h [bar] x%  7d [bar] y%  Resets: 5h, 7d, billing (price)"
-#                                          every field at a fixed width, so the rows line up
+#                                          every field at a fixed width, so the rows line up; a reading older than
+#                                          QUOTA_STALE_S (no active plan, most likely) grays the whole row and its
+#                                          resets read "--" instead of a stuck "now"
 # Prints tmux styles (#[fg=...]), not ANSI: format.sh's colour variables are replaced by tmux ones, so the thresholds,
 # bars and countdowns are the Claude status line's own.
 # Reads: resource-guard's state/now.tsv (memory and CPU, every 5 s; RESOURCE_GUARD_DIR), agent-tracker's
@@ -26,18 +28,22 @@ STATUSLINE_BAR_EMPTY='#[fg=colour244]'
 
 now="$(date '+%s')"
 STALE_S=30    # resource-guard writes now.tsv every 5 s: older than 30 s = its service is not running
+QUOTA_STALE_S=900   # the quota poller refreshes a reading every <=480 s while it can (claude-quota.sh); older than this
+                    # means it has stopped succeeding for that account (no active plan, most likely) - same threshold as
+                    # my-setup's selector (claude_account_menu.py's FRESH_S), for the same reason
 
-# meter <label> <pct> <reset_ts>: "5h [bar]  x%", the % padded to 3 so the account rows line up; a window whose reset
-# has passed shows 0% (agent-tracker's FOR_READERS.md rule 8); no reading: a dash.
+# meter <label> <pct> <reset_ts> [gray]: "5h [bar]  x%", the % padded to 3 so the account rows line up; a window whose
+# reset has passed shows 0% (agent-tracker's FOR_READERS.md rule 8); no reading: a dash. gray=1: severity colour
+# replaced by gray (the account's own reading is stale: a 0% or a bar would otherwise read as "all clear", not "unknown").
 meter() {
-    local label="$1" pct="$2" reset="$3" color bar
+    local label="$1" pct="$2" reset="$3" gray="${4:-0}" color bar
     if [ -z "$pct" ]; then
         statusline_bar 0 8 "" bar
         printf '%s%s%s [%s] %s   –%s' "$STATUSLINE_GRAY_4" "$label" "$STATUSLINE_RESET" "$bar" "$STATUSLINE_GRAY_4" "$STATUSLINE_RESET"
         return
     fi
     [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -le "$now" ] && pct=0
-    statusline_severity_color "$pct" 70 color
+    if [ "$gray" = 1 ]; then color="$STATUSLINE_GRAY_4"; else statusline_severity_color "$pct" 70 color; fi
     statusline_bar "$pct" 8 "$color" bar
     printf '%s%s%s [%s] %s%3s%%%s' "$color" "$label" "$STATUSLINE_RESET" "$bar" "$color" "$pct" "$STATUSLINE_RESET"
 }
@@ -75,7 +81,7 @@ pad() {
 }
 
 quota_row() {
-    local n="$1" quota_dir name="" f p5="" r5="" p7="" r7="" bill_ts="" price="" five_part week_part bill_part
+    local n="$1" quota_dir name="" f p5="" r5="" p7="" r7="" ts="" stale=0 bill_ts="" price="" five_part week_part bill_part
     quota_dir="${AGENT_TRACKER_HOME:-$HOME/opt/agent-tracker}/data/claude"
     # the Nth account by name (a, b, ...): one row each
     for f in "$quota_dir"/quota_latest.*.json; do
@@ -84,10 +90,14 @@ quota_row() {
         [ "$n" -eq 0 ] && { name="${f##*/quota_latest.}"; name="${name%.json}"; break; }
     done
     [ -n "$name" ] || { printf '\n'; return; }
-    read -r p5 r5 p7 r7 < <(jq -r '[.five_hour.used_percentage, .five_hour.resets_at, .seven_day.used_percentage,
-        .seven_day.resets_at] | map(if . == null then "-" else (if type == "number" then floor else . end | tostring) end)
+    read -r p5 r5 p7 r7 ts < <(jq -r '[.five_hour.used_percentage, .five_hour.resets_at, .seven_day.used_percentage,
+        .seven_day.resets_at, .ts] | map(if . == null then "-" else (if type == "number" then floor else . end | tostring) end)
         | join(" ")' "$f" 2>/dev/null)
     [ "$p5" = - ] && p5=""; [ "$p7" = - ] && p7=""
+    # stale: the reading itself is old (see QUOTA_STALE_S above) - gray the whole row instead of a severity colour,
+    # and its resets show -- instead of a leftover "now" (the user, 2026-12-07: account a cancelled, its window's
+    # resets_at stayed in the past forever since nothing refreshes it any more)
+    [[ "$ts" =~ ^[0-9]+$ ]] && [ $((now - ts)) -le "$QUOTA_STALE_S" ] || stale=1
     # billing: quota_rules.json's stated day and price ("CHF 85.00" shown as "85 CHF"); null on a machine without it,
     # or on an account with no current subscription (billing.json has no day_of_month for it)
     read -r bill_ts price < <(jq -r --arg a "$name" '.accounts[$a].billing // {} | "\(.next_ts // "-") \(.price // ""
@@ -99,11 +109,18 @@ quota_row() {
         | sub("^(?<c>[A-Z]+) (?<n>[0-9]+)(\\.00)?$"; "(\(.n) \(.c))") | length] | max // 0' \
         "$quota_dir/quota_rules.json" 2>/dev/null)
     [[ "$price_width" =~ ^[0-9]+$ ]] || price_width=0
-    statusline_reset_part "$now" "$r5" 18000 five_part
-    statusline_reset_part "$now" "$r7" 604800 week_part
-    statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part   # the monthly billing, over a 30-day period
-    printf '#[fg=brightwhite,bold]%s#[default]  %s  %s  %sResets: %s%s, %s%s, %s' \
-        "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5")" "$(meter 7d "$p7" "$r7")" \
+    if [ "$stale" = 1 ]; then   # no real reset to show: a leftover resets_at only ever says "now" from here on
+        statusline_reset_part "$now" "-" 18000 five_part
+        statusline_reset_part "$now" "-" 604800 week_part
+        statusline_reset_part "$now" "-" 2592000 bill_part
+    else
+        statusline_reset_part "$now" "$r5" 18000 five_part
+        statusline_reset_part "$now" "$r7" 604800 week_part
+        statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part   # the monthly billing, over a 30-day period
+    fi
+    printf '%s%s#[default]  %s  %s  %sResets: %s%s, %s%s, %s' \
+        "$([ "$stale" = 1 ] && echo "$STATUSLINE_GRAY_4" || echo '#[fg=brightwhite,bold]')" \
+        "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5" "$stale")" "$(meter 7d "$p7" "$r7" "$stale")" \
         "$STATUSLINE_GRAY_4" "$(pad 3 "$five_part")" "$STATUSLINE_GRAY_4" "$(pad 3 "$week_part")" "$STATUSLINE_GRAY_4" \
         "$(pad 3 "$bill_part")"
     [ "$price_width" -gt 0 ] && printf ' %s%s%s' "$STATUSLINE_GRAY_4" \

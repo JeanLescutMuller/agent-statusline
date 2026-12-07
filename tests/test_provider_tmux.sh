@@ -34,10 +34,10 @@ assert_eq "no resource-guard: the name only" '#[fg=colour33,bold]TestBox#[defaul
 assert_eq "  ...and no stderr" "" "$TH_ERR"
 
 section "quota-row N: the Nth account, its meters, resets and billing"
-printf '{"five_hour":{"used_percentage":75.6,"resets_at":%s},"seven_day":{"used_percentage":8,"resets_at":%s}}' \
-    $((now + 7200)) $((now + 3 * 86400)) > "$Q/quota_latest.a.json"
-printf '{"five_hour":{"used_percentage":95,"resets_at":%s},"seven_day":{"used_percentage":40,"resets_at":%s}}' \
-    $((now - 60)) $((now + 5 * 86400)) > "$Q/quota_latest.b.json"
+printf '{"ts":%s,"five_hour":{"used_percentage":75.6,"resets_at":%s},"seven_day":{"used_percentage":8,"resets_at":%s}}' \
+    "$now" $((now + 7200)) $((now + 3 * 86400)) > "$Q/quota_latest.a.json"
+printf '{"ts":%s,"five_hour":{"used_percentage":95,"resets_at":%s},"seven_day":{"used_percentage":40,"resets_at":%s}}' \
+    "$now" $((now - 60)) $((now + 5 * 86400)) > "$Q/quota_latest.b.json"
 printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"billing":null}}}' $((now + 21 * 86400 + 3600)) \
     > "$Q/quota_rules.json"
 footer quota-row 1
@@ -61,9 +61,9 @@ footer bogus
 assert_status "unknown part: exit 2" 2 "$TH_STATUS"
 
 section "quota-row N: the rows line up (the user, 2026-12-04: right-aligned, a shorter countdown shifted the whole row)"
-printf '{"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
-    $((now + 5 * 3600)) $((now + 3 * 86400 + 10 * 3600)) > "$Q/quota_latest.a.json"
-printf '{"seven_day":{"used_percentage":5,"resets_at":%s}}' $((now + 6 * 86400)) > "$Q/quota_latest.b.json"
+printf '{"ts":%s,"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
+    "$now" $((now + 5 * 3600)) $((now + 3 * 86400 + 10 * 3600)) > "$Q/quota_latest.a.json"
+printf '{"ts":%s,"seven_day":{"used_percentage":5,"resets_at":%s}}' "$now" $((now + 6 * 86400)) > "$Q/quota_latest.b.json"
 printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' \
     $((now + 3 * 86400)) $((now + 16 * 86400)) > "$Q/quota_rules.json"
 footer quota-row 1; row1="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
@@ -72,10 +72,28 @@ assert_eq "5h, 3d, 3d and --, 6d, 16d: the same width" "${#row1}" "${#row2}"
 assert_contains "  ...each countdown padded on the left to 3" "$row2" 'Resets:  --,  6d, 16d (85 CHF)'
 
 section "quota-row N: every countdown in 3 characters, days down to 48 h, then hours, then minutes (the user, 2026-12-06)"
-printf '{"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
-    $((now + 20 * 60)) $((now + 30 * 3600)) > "$Q/quota_latest.a.json"
+printf '{"ts":%s,"five_hour":{"used_percentage":1,"resets_at":%s},"seven_day":{"used_percentage":9,"resets_at":%s}}' \
+    "$now" $((now + 20 * 60)) $((now + 30 * 3600)) > "$Q/quota_latest.a.json"
 printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' $((now + 10 * 3600)) > "$Q/quota_rules.json"
 footer quota-row 1
 assert_contains "5h in 20 min, 7d in 30 h, billing in 10 h" "$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')" 'Resets: 20m, 30h, 10h (85 CHF)'
+
+section "quota-row N: a stale reading (no active plan, most likely) grays the whole row, resets show -- not a stuck now (the user, 2026-12-07)"
+printf '{"ts":%s,"five_hour":{"used_percentage":0,"resets_at":%s},"seven_day":{"used_percentage":0,"resets_at":%s}}' \
+    $((now - 10000)) $((now - 9000)) $((now - 8000)) > "$Q/quota_latest.a.json"
+printf '{"ts":%s,"five_hour":{"used_percentage":10,"resets_at":%s},"seven_day":{"used_percentage":14,"resets_at":%s}}' \
+    "$now" $((now + 4 * 3600)) $((now + 32 * 3600)) > "$Q/quota_latest.b.json"
+printf '{"accounts":{"a":{},"b":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' $((now + 12 * 86400)) > "$Q/quota_rules.json"
+footer quota-row 1
+assert_not_contains "stale: no severity colour (not even green for its 0%)" "$TH_OUT" '#[fg=green]'
+assert_not_contains "  ...no yellow or red either" "$TH_OUT" '#[fg=yellow]'
+assert_contains "  ...the account letter itself is gray, not bold white" "$TH_OUT" '#[fg=colour247]A#[default]'
+assert_not_contains "  ...never \"now\"" "$TH_OUT" 'now'
+row1="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
+assert_contains "  ...every reset is --, not a leftover \"now\"" "$row1" 'Resets:  --,  --,  --'
+footer quota-row 2
+assert_contains "b (fresh) keeps its severity colour" "$TH_OUT" '#[fg=green]'
+row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
+assert_eq "a stale row still lines up with b's" "${#row1}" "${#row2}"
 
 harness_summary
