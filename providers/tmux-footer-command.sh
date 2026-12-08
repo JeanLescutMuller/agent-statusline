@@ -73,8 +73,8 @@ disks() {
             statusline_severity_color "$pct" "$DISK_YELLOW" color
         fi
         [ "$n" -gt 1 ] || name=""
-        out="$out$sep$color${name:+$name }$(gb "$avail")/$(gb "$total")$STATUSLINE_RESET"
-        sep=" $STATUSLINE_GRAY_4·$STATUSLINE_RESET "
+        out="${out}${sep}${color}${name:+$name }$(gb "$avail")/$(gb "$total")${STATUSLINE_RESET}"
+        sep=" ${STATUSLINE_GRAY_4}·${STATUSLINE_RESET} "
     done < <(tail -n +2 "$f")
     [ -n "$out" ] && printf '  💽 %s' "$out"
 }
