@@ -24,10 +24,10 @@ assert_status "exit 0" 0 "$TH_STATUS"
 assert_eq "no stderr" "" "$TH_ERR"
 assert_contains "name in its cached colour" "$TH_OUT" '#[fg=colour33,bold]TestBox #[default]'
 assert_contains "memory 91 % used: red" "$TH_OUT" '#[fg=red]💾 14.6/16.0'
-assert_contains "CPU 42 %: green, no \"CPU\"" "$TH_OUT" '#[fg=green]⚙️   42%'
+assert_contains "CPU 42 %: green, no \"CPU\"" "$TH_OUT" '#[fg=green]🧠  42%'
 now_tsv $((now - 120)) 42.7 13.6
 footer machine
-assert_contains "resource-guard stopped: gray, with the age" "$TH_OUT" '#[fg=colour247]⚙️   42%  💾 13.6/16.0 (2m old)'
+assert_contains "resource-guard stopped: gray, with the age" "$TH_OUT" '#[fg=colour247]🧠  42%  💾 13.6/16.0 (2m old)'
 rm "$RESOURCE_GUARD_DIR/state/now.tsv"
 footer machine
 assert_eq "no resource-guard: the name only" '#[fg=colour33,bold]TestBox #[default]' "$TH_OUT"
@@ -153,7 +153,7 @@ assert_status "exit 0" 0 "$TH_STATUS"
 assert_eq "no stderr" "" "$TH_ERR"
 assert_contains "the other machine's own name, in its colour" "$TH_OUT" '#[fg=colour99,bold]PeerBox #[default]'
 assert_contains "its memory, 37 % used: green" "$TH_OUT" '#[fg=green]💾  6.0/16.0'
-assert_contains "its CPU 95 %: red" "$TH_OUT" '#[fg=red]⚙️   95%'
+assert_contains "its CPU 95 %: red" "$TH_OUT" '#[fg=red]🧠  95%'
 assert_contains "its disk, 93 % used: red" "$TH_OUT" '💽 #[fg=red]430/460'
 assert_not_contains "not this machine's readings" "$TH_OUT" 'TestBox'
 log="$(cat "$TH_TMP/ssh.log")"
@@ -166,7 +166,7 @@ assert_eq "again within 5 s: from the cache, no ssh" 1 "$(calls)"
 expire peer1; peer_now "$now" 10 6.0
 footer other-machine
 assert_eq "5 s later: ssh again" 2 "$(calls)"
-assert_contains "  ...the new reading" "$TH_OUT" '#[fg=green]⚙️   10%'
+assert_contains "  ...the new reading" "$TH_OUT" '#[fg=green]🧠  10%'
 
 section "other-machine: unreachable (the Mac asleep or away), slow, or without resource-guard"
 echo down > "$TH_TMP/ssh.mode"; expire peer1
@@ -174,7 +174,7 @@ footer other-machine
 assert_contains "unreachable: the last reading stays" "$TH_OUT" '#[fg=colour99,bold]PeerBox #[default]'
 echo up > "$TH_TMP/ssh.mode"; expire peer1; peer_now $((now - 600)) 10 6.0
 footer other-machine
-assert_contains "a reading 10 min old: gray, with its age" "$TH_OUT" '#[fg=colour247]⚙️   10%  💾  6.0/16.0 (10m old)'
+assert_contains "a reading 10 min old: gray, with its age" "$TH_OUT" '#[fg=colour247]🧠  10%  💾  6.0/16.0 (10m old)'
 echo down > "$TH_TMP/ssh.mode"
 STATUSLINE_PEER_HOST=peer2 footer other-machine
 assert_eq "never reached: its host, gray, unreachable" '#[fg=colour247]peer2 unreachable#[default]' "$TH_OUT"
@@ -203,7 +203,7 @@ peer_now "$now" 100 13.8; echo up > "$TH_TMP/ssh.mode"; echo chan-lescut-macbook
 STATUSLINE_PEER_HOST=peer7 footer other-machine; row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
 echo PeerBox > "$TH_TMP/ssh.name"
 assert_eq "this machine (TestBox, 5 %, 4.2 GB) and the other (MacBook, 100 %, 13.8 GB): the same up to the disks, CPU first" \
-    "TestBox   ⚙️    5%  💾  4.2/16.0|MacBook   ⚙️  100%  💾 13.8/16.0" "${row1%%  💽*}|${row2%%  💽*}"
+    "TestBox   🧠   5%  💾  4.2/16.0|MacBook   🧠 100%  💾 13.8/16.0" "${row1%%  💽*}|${row2%%  💽*}"
 r1="${row1%%💽*}"; r2="${row2%%💽*}"
 assert_eq "  ...the disks start at the same column" "${#r1}" "${#r2}"
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # tmux footer: the parts tmux shows in its 2-line status bar (my-setup's tmux.conf runs this every status-interval).
-#   tmux-footer-command.sh machine      -> the machine's short name in its statusline colour, ⚙️ CPU %, 💾 memory
+#   tmux-footer-command.sh machine      -> the machine's short name in its statusline colour, 🧠 CPU %, 💾 memory
 #                                          used/total in GB, 💽 each disk's used/total in GB ("priv 892/901 · pub
 #                                          466/901"; one disk: no name); no unit, no "CPU" (the user, 2026-12-08)
 #   tmux-footer-command.sh other-machine -> the same for the other machine (the Mac on the NAS, the NAS on the Mac),
@@ -100,7 +100,8 @@ disks() {
 
 # machine_row <name> <colour> <now.tsv text> <disks.tsv text>: the name in its colour, then CPU, memory and disks, the
 # name, CPU and memory each at a fixed width, so this machine's row and the other machine's line up (the user,
-# 2026-12-08): the name padded to NAME_W, CPU " 14%" (3, then %), memory " 9.6/31.1" (4+1+4: under 100 GB)
+# 2026-12-08): the name padded to NAME_W, CPU " 14%" (3, then %), memory " 9.6/31.1" (4+1+4: under 100 GB). The CPU's
+# icon 🧠 (the user, 2026-12-08): always 2 columns wide, where ⚙️ was 1 or 2 depending on the terminal.
 machine_row() {
     local name="$1" color="$2" now_text="$3" disks_text="$4" age ts="" cpu="" total="" used="" mem_pct
     printf '#[fg=colour%s,bold]%-*s#[default]' "$color" "$NAME_W" "$(short "$name")"
@@ -108,7 +109,7 @@ machine_row() {
     [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$used" =~ ^[0-9.]+$ ]] || { printf '\n'; return; }
     if [ $((now - ts)) -gt "$STALE_S" ]; then   # stale: gray, no severity colour, and how old
         statusline_format_remaining $((now - ts)) age
-        printf '  %s⚙️  %3s%%  💾 %4.1f/%4.1f (%s old)%s' "$STATUSLINE_GRAY_4" "${cpu%.*}" "$used" "$total" \
+        printf '  %s🧠 %3s%%  💾 %4.1f/%4.1f (%s old)%s' "$STATUSLINE_GRAY_4" "${cpu%.*}" "$used" "$total" \
             "$age" "$STATUSLINE_RESET"
         disks "$disks_text"
         printf '\n'
@@ -117,7 +118,7 @@ machine_row() {
     # CPU first, then memory (the user, 2026-12-08)
     if [[ "$cpu" =~ ^[0-9.]+$ ]]; then
         statusline_severity_color "${cpu%.*}" 70 color
-        printf '  %s⚙️  %3s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
+        printf '  %s🧠 %3s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
     fi
     mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? u * 100 / t : 0) }')
     statusline_severity_color "$mem_pct" 70 color
