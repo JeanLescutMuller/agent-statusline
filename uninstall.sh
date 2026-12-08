@@ -1,7 +1,6 @@
 #!/bin/bash
-# Removes everything install.sh deploys: the provider symlinks in ~/.claude and
-# iTerm2's Scripts/AutoLaunch, and the code/cache/lock state under
-# ~/opt/agent-statusline. Run it before
+# Removes everything install.sh deploys: the provider symlink in ~/.claude and
+# the code/cache/lock state under ~/opt/agent-statusline. Run it before
 # re-installing across a layout change (install.sh carries no migration logic).
 # Never touches agent-tracker. Anything else left over is listed as an orphan
 # to check by hand, never deleted.
@@ -23,15 +22,6 @@ target="$HOME/.claude/statusline-command.sh"
 if [ -L "$target" ] || [ -f "$target" ]; then
     rm -f "$target"
     installed "removed $target"
-else
-    ok "$target already absent"
-fi
-
-step "iTerm2 status bar tiles"
-target="$HOME/Library/Application Support/iTerm2/Scripts/AutoLaunch/agent-statusline.py"
-if [ -L "$target" ] || [ -f "$target" ]; then
-    rm -f "$target"
-    installed "removed $target (iTerm2 stops the tiles at its next start, or Scripts > Manage > Console)"
 else
     ok "$target already absent"
 fi

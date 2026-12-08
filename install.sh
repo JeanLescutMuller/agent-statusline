@@ -3,8 +3,7 @@
 # logic on purpose: across a layout change, run uninstall.sh first.
 #
 # Deploys the shared cache/format library, the Claude status line (linked
-# from ~/.claude), the tmux footer and, where iTerm2 is (a Mac), its status bar
-# tiles (linked from iTerm2's Scripts/AutoLaunch).
+# from ~/.claude) and the tmux footer.
 #
 # Optional, not deployed here: agent-tracker (README.md's
 # "agent-tracker") and my-setup's get_host_color (falls back to a
@@ -57,14 +56,5 @@ _deploy "$SCRIPT_DIR/providers/claude-statusline-command.sh" "$RUNTIME/providers
 # tmux's footer, run by my-setup's tmux.conf (no link: tmux calls it in ~/opt)
 _deploy "$SCRIPT_DIR/providers/tmux-footer-command.sh" "$RUNTIME/providers/tmux-footer-command.sh"
 _link "$RUNTIME/providers/claude-statusline-command.sh" "$HOME/.claude/statusline-command.sh"
-
-# iTerm2's status bar tiles (providers/iterm2_statusbar.py): only where iTerm2 has run (its folder exists), so
-# nowhere but a Mac. iTerm2 starts every script of Scripts/AutoLaunch at its own start.
-ITERM2_DIR="$HOME/Library/Application Support/iTerm2"
-if [ -d "$ITERM2_DIR" ]; then
-    step "iTerm2 status bar tiles"
-    _deploy "$SCRIPT_DIR/providers/iterm2_statusbar.py" "$RUNTIME/providers/iterm2_statusbar.py"
-    _link "$RUNTIME/providers/iterm2_statusbar.py" "$ITERM2_DIR/Scripts/AutoLaunch/agent-statusline.py"
-fi
 
 echo ""

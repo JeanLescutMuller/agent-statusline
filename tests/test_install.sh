@@ -32,17 +32,6 @@ assert_file_missing "~/.claude/settings.json is not touched" "$th_home/.claude/s
 diff -q "$REPO_ROOT/src/statusline/cache.sh" "$th_home/opt/agent-statusline/src/statusline/cache.sh" >/dev/null
 assert_status "deployed lib matches the repo source" 0 $?
 
-assert_file_missing "no iTerm2 on this machine: no tiles deployed" "$th_home/opt/agent-statusline/providers/iterm2_statusbar.py"
-
-section "iTerm2 present (its folder exists): its status bar tiles linked from Scripts/AutoLaunch"
-mkdir -p "$th_home/Library/Application Support/iTerm2"
-run_install "$th_home"
-assert_status "exits 0" 0 "$TH_STATUS"
-assert_eq "AutoLaunch holds a symlink to the runtime copy" "$th_home/opt/agent-statusline/providers/iterm2_statusbar.py" \
-    "$(readlink "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch/agent-statusline.py")"
-diff -q "$REPO_ROOT/providers/iterm2_statusbar.py" "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch/agent-statusline.py" >/dev/null
-assert_status "the link resolves to the current script" 0 $?
-
 section "idempotent re-run: second run reports 'ok', not '[+]', for unchanged files"
 run_install "$th_home"
 assert_status "exits 0" 0 "$TH_STATUS"

@@ -29,7 +29,6 @@ a temp `$HOME` - nothing here touches your actual `~/.claude` or
 | `test_cache.sh` | `src/statusline/cache.sh` - freshness, locking, refresh, host read |
 | `test_refresh_git.sh` | `src/statusline/refresh-git.sh` against real temp repos and a local bare remote |
 | `test_provider_claude.sh` | `providers/claude-statusline-command.sh` end to end: the two lines (bold account label, host, path, context bar colors, short session id, branch; no quota, resets or memory), a minimal payload, the account label from `CLAUDE_ACCOUNT` only (`[?]` when unset or not a plain name), and nothing created under agent-tracker's directory |
-| `test_provider_iterm2.sh` | `providers/iterm2_statusbar.py`: tmux styles to iTerm2's HTML, each tile on hand-written inputs, a missing, failing or hanging footer, launchd's bare PATH, and the registration of the 3 tiles against a fake `iterm2` module |
 | `test_install.sh` | `install.sh` - what it deploys (the lib, the Claude status line's symlink, the tmux footer), idempotency, a stale copy replaced by the symlink |
 | `test_uninstall.sh` | `uninstall.sh` - full removal, orphan reporting |
 | `test_utils.sh` | `utils.sh` |

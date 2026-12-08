@@ -114,26 +114,6 @@ A 2-line tmux status bar: the machine's memory and CPU, and every Claude account
 
 Tested by `tests/test_provider_tmux.sh`.
 
-## iTerm2 status bar tiles (a trial, since 2026-12-08)
-
-The tmux footer runs where tmux runs: inside `tm` on the NAS, it shows the NAS. iTerm2's own status bar runs in iTerm2, on the Mac, whatever the terminal is ssh'd to. `providers/iterm2_statusbar.py` gives it the footer's parts as 3 tiles, each dragged into the bar on its own; their text and colours are the footer's (it runs `tmux-footer-command.sh` every 5 s and turns its tmux styles into iTerm2's `<font color>` and `<b>`).
-
-```
- MacBook  💾 9.1G/16.0G  ⚙️  CPU 12%  💽 412G/1.0T │ A  5h [███░░░░░]  34% … │ B  5h [█████░░░]  61% …
- └──────────── agent-statusline: machine ─────────┘ └─ … account 1 ──────────┘ └─ … account 2 ──────────┘
-```
-
-| What | How |
-|---|---|
-| Deployed | `install.sh`, only where iTerm2's folder exists (a Mac): a symlink `~/Library/Application Support/iTerm2/Scripts/AutoLaunch/agent-statusline.py`; iTerm2 starts it at its own start |
-| Turned on | iTerm2: Settings > General > Magic > Enable Python API; then Settings > Profiles > Session > Status bar enabled > Configure Status Bar, drag the `agent-statusline: …` tiles; Settings > Appearance > General > Status bar location: Bottom |
-| Colours | `<font color>` is drawn by iTerm2 from its 2026-11-19 source (a nightly build); an older one shows the tags as text: untick the tile's "Colours" checkbox (Configure Component) |
-| By hand | `python3 ~/opt/agent-statusline/providers/iterm2_statusbar.py --render machine` prints a tile's HTML, no iTerm2 |
-| Failures | the tile shows `⚠ agent-statusline: <reason>` (footer missing, failing, or over 4 s) |
-| Limits | one line for the whole bar; only the Mac's data (the NAS's: not yet) |
-
-Tested by `tests/test_provider_iterm2.sh` (a fake `iterm2` module in `tests/fixtures/fake_iterm2/`).
-
 ## Runtime layout
 
 Deploys shared code and state under `~/opt/agent-statusline/`:
@@ -143,8 +123,7 @@ Deploys shared code and state under `~/opt/agent-statusline/`:
     │   ├── cache.sh                      shared lazy-cache primitives (stale-while-revalidate, locking)
     │   ├── format.sh                     shared ANSI styling and segment formatting
     │   └── refresh-git.sh                branch/untracked/unstaged/staged/conflicts/ahead/behind (no fetch)
-    ├── providers/                        claude-statusline-command.sh (~/.claude holds a symlink to it), tmux-footer-command.sh,
-    │                                     iterm2_statusbar.py (a Mac: iTerm2's Scripts/AutoLaunch holds a symlink to it)
+    ├── providers/                        claude-statusline-command.sh (~/.claude holds a symlink to it) and tmux-footer-command.sh
     ├── state/
     │   ├── host-color/<hostname>         terminal color the hostname is printed in (the name itself is read live)
     │   └── git/cwd/.../status            Git snapshot for that cwd
@@ -180,7 +159,6 @@ Memory and Claude quotas aren't in this table: the tmux footer reads resource-gu
 - `src/statusline/refresh-git.sh`: one bounded refresh attempt, without cache policy.
 - `providers/claude-statusline-command.sh`: Claude adapter and its two-line layout; reads only agent-tracker's `accounts.json`.
 - `providers/tmux-footer-command.sh`: the tmux footer (see "tmux footer").
-- `providers/iterm2_statusbar.py`: iTerm2's status bar tiles, made of the tmux footer's parts (see "iTerm2 status bar tiles").
 - `install.sh` + `utils.sh`: deployment - assumes a bare machine, no migration logic.
 - `uninstall.sh`: removes everything `install.sh` deploys; flags anything else left over as an orphan.
 
