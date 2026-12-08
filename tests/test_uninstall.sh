@@ -36,6 +36,20 @@ assert_file_missing "the whole runtime dir is gone" \
 assert_not_contains "no orphans reported on a clean install" "$TH_OUT" "orphan files/dirs under"
 rm -rf "$th_home"
 
+section "iTerm2's AutoLaunch link removed too, iTerm2's own folder kept"
+th_home="$(mktemp -d "${TMPDIR:-/tmp}/agent-statusline-uninstallhome.XXXXXX")"
+mkdir -p "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch"
+printf 'x\n' > "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch/other.py"
+run_install "$th_home"
+assert_file_exists "installed: the AutoLaunch link" "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch/agent-statusline.py"
+run_uninstall "$th_home"
+assert_status "exits 0" 0 "$TH_STATUS"
+assert_eq "the AutoLaunch link removed" "" \
+    "$(ls -A "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch" | grep agent-statusline)"
+assert_file_exists "another AutoLaunch script kept" "$th_home/Library/Application Support/iTerm2/Scripts/AutoLaunch/other.py"
+assert_file_missing "the runtime dir is gone" "$th_home/opt/agent-statusline"
+rm -rf "$th_home"
+
 section "an unrecognized leftover is flagged as an orphan, not silently removed"
 th_home="$(mktemp -d "${TMPDIR:-/tmp}/agent-statusline-uninstallhome.XXXXXX")"
 run_install "$th_home"

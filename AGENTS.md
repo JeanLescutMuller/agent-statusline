@@ -19,7 +19,7 @@ agent-statusline/
 ├── install.sh                    # deploy onto a bare machine: shared lib, the Claude status line (symlinked from ~/.claude), the tmux footer. No migration logic - see uninstall.sh
 ├── uninstall.sh                  # removes everything install.sh deploys; flags anything else left over as an orphan
 ├── utils.sh                      # shared echo/color helpers for install.sh and uninstall.sh
-├── providers/                    # the Claude status line and the tmux footer, call into src/statusline/
+├── providers/                    # the Claude status line, the tmux footer (call into src/statusline/), iTerm2's status bar tiles (run the tmux footer)
 ├── src/statusline/               # shared cache/format lib + the git refresh script
 └── tests/                        # hermetic bash test suite, see tests/README.md
 ```
