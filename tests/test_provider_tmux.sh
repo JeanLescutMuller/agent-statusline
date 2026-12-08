@@ -33,6 +33,29 @@ footer machine
 assert_eq "no resource-guard: the name only" '#[fg=colour33,bold]TestBox#[default]' "$TH_OUT"
 assert_eq "  ...and no stderr" "" "$TH_ERR"
 
+section "machine: each disk's available/total from resource-guard's disks.tsv"
+disks_tsv() { { printf 'ts\tdt\tname\tmount\ttotal_gb\tavail_gb\n'; while [ $# -ge 3 ]; do
+    printf '%s\tx\t%s\t/m\t%s\t%s\n' "$disk_ts" "$1" "$2" "$3"; shift 3; done; } > "$RESOURCE_GUARD_DIR/state/disks.tsv"; }
+now_tsv "$now" 42.7 4.0
+disk_ts=$now disks_tsv private 900.67 8.66 public 900.67 435.16 home 442.24 150.0 big 2048 1500
+footer machine
+assert_status "exit 0" 0 "$TH_STATUS"
+assert_eq "no stderr" "" "$TH_ERR"
+assert_contains "after the CPU, 99 % used: red, 1 decimal under 10G" "$TH_OUT" 'CPU 42%#[default]  💽 #[fg=red]private 8.7G/901G#[default]'
+assert_contains "52 % used: green, whole G" "$TH_OUT" '#[fg=green]public 435G/901G#[default]'
+assert_contains "66 % used: green" "$TH_OUT" '#[fg=green]home 150G/442G#[default]'
+assert_contains "27 % used, over 1000G: in T" "$TH_OUT" '#[fg=green]big 1.5T/2.0T#[default]'
+assert_contains "disks separated by a gray dot" "$TH_OUT" '#[default] #[fg=colour247]·#[default] #[fg=green]public'
+disk_ts=$now disks_tsv sys 460.43 80.0
+footer machine
+assert_contains "one disk: no name; 82 % used: amber" "$TH_OUT" '💽 #[fg=yellow]80G/460G#[default]'
+disk_ts=$((now - 600)) disks_tsv private 900.67 8.66 public 900.67 435.16
+footer machine
+assert_contains "disks.tsv 10 min old: gray" "$TH_OUT" '💽 #[fg=colour247]private 8.7G/901G#[default]'
+rm "$RESOURCE_GUARD_DIR/state/disks.tsv"
+footer machine
+assert_not_contains "no disks.tsv: no disk part" "$TH_OUT" '💽'
+
 section "quota-row N: the Nth account, its meters, resets and billing"
 printf '{"ts":%s,"five_hour":{"used_percentage":75.6,"resets_at":%s},"seven_day":{"used_percentage":8,"resets_at":%s}}' \
     "$now" $((now + 7200)) $((now + 3 * 86400)) > "$Q/quota_latest.a.json"

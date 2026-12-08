@@ -1,13 +1,15 @@
 #!/bin/bash
 # tmux footer: the parts tmux shows in its 2-line status bar (my-setup's tmux.conf runs this every status-interval).
-#   tmux-footer-command.sh machine      -> the machine's name in its statusline colour, 💾 used/total GB, CPU %
+#   tmux-footer-command.sh machine      -> the machine's name in its statusline colour, 💾 used/total GB, CPU %,
+#                                          💽 each disk's available/total GB ("private 8.7G/901G · public 435G/901G";
+#                                          one disk: no name)
 #   tmux-footer-command.sh quota-row N  -> the Nth Claude account (by name): "A  5h [bar] x%  7d [bar] y%  Resets: 5h, 7d, billing (price)"
 #                                          every field at a fixed width, so the rows line up; a reading older than
 #                                          QUOTA_STALE_S (no active plan, most likely) grays the whole row and its
 #                                          resets read "--" instead of a stuck "now"
 # Prints tmux styles (#[fg=...]), not ANSI: format.sh's colour variables are replaced by tmux ones, so the thresholds,
 # bars and countdowns are the Claude status line's own.
-# Reads: resource-guard's state/now.tsv (memory and CPU, every 5 s; RESOURCE_GUARD_DIR), agent-tracker's
+# Reads: resource-guard's state/now.tsv (memory and CPU, every 5 s) and state/disks.tsv (every 60 s; RESOURCE_GUARD_DIR), agent-tracker's
 # data/claude/quota_latest.<name>.json and quota_rules.json (AGENT_TRACKER_HOME), this repo's state/host-color/.
 # Writes nothing but the host colour cache (statusline_read_host).
 set -uo pipefail
@@ -31,6 +33,8 @@ STATUSLINE_BAR_EMPTY='#[fg=colour244]'
 
 now="$(date '+%s')"
 STALE_S=30    # resource-guard writes now.tsv every 5 s: older than 30 s = its service is not running
+DISK_STALE_S=180   # ... and disks.tsv every 60 s: older than 3 min = the same
+DISK_YELLOW=80     # disk % used: amber from 80, red from 90 (format.sh's red) (the user, 2026-12-08)
 QUOTA_STALE_S=900   # the quota poller refreshes a reading every <=480 s while it can (claude-quota.sh); older than this
                     # means it has stopped succeeding for that account (no active plan, most likely) - same threshold as
                     # my-setup's selector (claude_account_menu.py's FRESH_S), for the same reason
@@ -51,6 +55,30 @@ meter() {
     printf '%s%s%s [%s] %s%3s%%%s' "$color" "$label" "$STATUSLINE_RESET" "$bar" "$color" "$pct" "$STATUSLINE_RESET"
 }
 
+# gb <GB>: at most 4 characters: 8.7G, 435G, 1.8T
+gb() { awk -v g="$1" 'BEGIN { if (g < 9.95) printf "%.1fG", g; else if (g < 999.5) printf "%.0fG", g; else printf "%.1fT", g / 1024 }'; }
+
+# disks: "  💽 private 8.7G/901G · public 435G/901G", each disk coloured by its % used; one disk: no name; a file older than
+# DISK_STALE_S: all gray; missing or empty: nothing
+disks() {
+    local f="${RESOURCE_GUARD_DIR:-$HOME/opt/resource-guard}/state/disks.tsv" ts name total avail n pct color out="" sep=""
+    [ -r "$f" ] || return
+    n=$(($(wc -l < "$f") - 1))
+    while IFS=$'\t' read -r ts _ name _ total avail; do
+        [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$avail" =~ ^[0-9.]+$ ]] || continue
+        if [ $((now - ts)) -gt "$DISK_STALE_S" ]; then
+            color="$STATUSLINE_GRAY_4"
+        else
+            pct=$(awk -v a="$avail" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? 100 - a * 100 / t : 0) }')
+            statusline_severity_color "$pct" "$DISK_YELLOW" color
+        fi
+        [ "$n" -gt 1 ] || name=""
+        out="$out$sep$color${name:+$name }$(gb "$avail")/$(gb "$total")$STATUSLINE_RESET"
+        sep=" $STATUSLINE_GRAY_4·$STATUSLINE_RESET "
+    done < <(tail -n +2 "$f")
+    [ -n "$out" ] && printf '  💽 %s' "$out"
+}
+
 machine() {
     local color age ts="" cpu="" total="" used="" mem_pct
     statusline_read_host
@@ -60,8 +88,10 @@ machine() {
     [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$used" =~ ^[0-9.]+$ ]] || { printf '\n'; return; }
     if [ $((now - ts)) -gt "$STALE_S" ]; then   # stale: gray, no severity colour, and how old
         statusline_format_remaining $((now - ts)) age
-        printf '  %s💾 %.1fG/%.1fG  ⚙️  CPU %s%% (%s old)%s\n' "$STATUSLINE_GRAY_4" "$used" "$total" "${cpu%.*}" \
+        printf '  %s💾 %.1fG/%.1fG  ⚙️  CPU %s%% (%s old)%s' "$STATUSLINE_GRAY_4" "$used" "$total" "${cpu%.*}" \
             "$age" "$STATUSLINE_RESET"
+        disks
+        printf '\n'
         return
     fi
     mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? u * 100 / t : 0) }')
@@ -71,6 +101,7 @@ machine() {
         statusline_severity_color "${cpu%.*}" 70 color
         printf '  %s⚙️  CPU %s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
     fi
+    disks
     printf '\n'
 }
 
