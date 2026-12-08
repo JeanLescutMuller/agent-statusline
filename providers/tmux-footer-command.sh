@@ -11,6 +11,9 @@
 # data/claude/quota_latest.<name>.json and quota_rules.json (AGENT_TRACKER_HOME), this repo's state/host-color/.
 # Writes nothing but the host colour cache (statusline_read_host).
 set -uo pipefail
+# printf reads and writes numbers in the locale: on the Mac (fr_CH, decimal ","), %.1f of now.tsv's "14.02" fails as an
+# invalid number and prints 0,0 (the user, 2026-12-08: "0,0G/0,0G" on the MacBook). now.tsv always uses ".".
+export LC_NUMERIC=C
 
 lib_dir="${STATUSLINE_LIB_DIR:-$HOME/opt/agent-statusline/src/statusline}"
 source "$lib_dir/cache.sh"
