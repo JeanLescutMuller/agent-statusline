@@ -103,8 +103,8 @@ The whole contract between the two projects is one file, written by agent-tracke
 A 3-line tmux status bar: this machine's and the other machine's memory, CPU and disks (the other one since 2026-12-08), and every Claude account's quota (the Claude status line showed them until 2026-12-03). `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
 
 ```
- BabisNAS  🧠  27%  💾  9.5/31.1  💽 priv 892/901 · pub 466/901 · sys 13/107 · home 58/442     A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets:  2h,  4d,  3d (85 CHF)
- MacBook   🧠  26%  💾 13.6/16.0  💽 412/460                                                     B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets:  3h,  5d, 16d (85 CHF)
+ BabisNAS  🧠 27%  💾  9.5/31.1  💽 priv 892/901 · pub 466/901 · sys 13/107 · home 58/442     A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets:  2h,  4d,  3d (85 CHF)
+ MacBook   🧠 26%  💾 13.6/16.0  💽 412/460                                                     B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets:  3h,  5d, 16d (85 CHF)
  0:bash  1:claude …
 ```
 

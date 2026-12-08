@@ -109,7 +109,7 @@ machine_row() {
     [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$used" =~ ^[0-9.]+$ ]] || { printf '\n'; return; }
     if [ $((now - ts)) -gt "$STALE_S" ]; then   # stale: gray, no severity colour, and how old
         statusline_format_remaining $((now - ts)) age
-        printf '  %s🧠 %3s%%  💾 %4.1f/%4.1f (%s old)%s' "$STATUSLINE_GRAY_4" "${cpu%.*}" "$used" "$total" \
+        printf '  %s🧠%3s%%  💾 %4.1f/%4.1f (%s old)%s' "$STATUSLINE_GRAY_4" "${cpu%.*}" "$used" "$total" \
             "$age" "$STATUSLINE_RESET"
         disks "$disks_text"
         printf '\n'
@@ -118,7 +118,7 @@ machine_row() {
     # CPU first, then memory (the user, 2026-12-08)
     if [[ "$cpu" =~ ^[0-9.]+$ ]]; then
         statusline_severity_color "${cpu%.*}" 70 color
-        printf '  %s🧠 %3s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
+        printf '  %s🧠%3s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
     fi
     mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? u * 100 / t : 0) }')
     statusline_severity_color "$mem_pct" 70 color
