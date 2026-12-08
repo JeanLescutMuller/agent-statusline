@@ -119,4 +119,87 @@ assert_contains "b (fresh) keeps its severity colour" "$TH_OUT" '#[fg=green]'
 row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
 assert_eq "a stale row still lines up with b's" "${#row1}" "${#row2}"
 
+section "other-machine: the other machine's row, read over ssh (a fake ssh running the remote command under sh)"
+# The fake ssh: logs its arguments, counts its calls, then does what $TH_TMP/ssh.mode says: up (runs the remote
+# command with the other machine's HOME and name, under POSIX sh), down (ssh's 255), slow (hangs 10 s).
+PEER_HOME="$TH_TMP/peer"
+mkdir -p "$PEER_HOME/opt/resource-guard/state"
+cat > "$TH_TMP/ssh" <<'SSH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$TH_TMP/ssh.log"
+echo call >> "$TH_TMP/ssh.count"
+while [ "$1" = -o ]; do shift 2; done
+host="$1" remote="$2"
+case "$(cat "$TH_TMP/ssh.mode")" in
+    down) exit 255 ;;
+    slow) sleep 10 ;;
+esac
+exec env -u RESOURCE_GUARD_DIR HOME="$PEER_HOME" JR_MACHINE_NAME="$(cat "$TH_TMP/ssh.name")" sh -c "$remote"
+SSH
+chmod +x "$TH_TMP/ssh"
+export TH_TMP PEER_HOME STATUSLINE_PEER_SSH="$TH_TMP/ssh" STATUSLINE_PEER_HOST=peer1
+echo up > "$TH_TMP/ssh.mode"; echo PeerBox > "$TH_TMP/ssh.name"
+echo 99 > "$STATUSLINE_RUNTIME_DIR/state/host-color/PeerBox"
+peer_now() { printf 'ts\tdt\tcpu_pct\ttotal_gb\tused_gb\tavailable_gb\n%s\tx\t%s\t16.0\t%s\t2.0\n' "$1" "$2" "$3" \
+    > "$PEER_HOME/opt/resource-guard/state/now.tsv"; }
+calls() { if [ -f "$TH_TMP/ssh.count" ]; then wc -l < "$TH_TMP/ssh.count" | tr -d ' '; else echo 0; fi; }
+expire() { echo $((now - 60)) > "$STATUSLINE_RUNTIME_DIR/state/peer/$1.timestamp"; }   # its 5-s cache, run out
+peer_now "$now" 95.2 6.0
+printf 'ts\tdt\tname\tmount\ttotal_gb\tavail_gb\n%s\tx\tsys\t/\t460.43\t30.0\n' "$now" > "$PEER_HOME/opt/resource-guard/state/disks.tsv"
+footer other-machine
+assert_status "exit 0" 0 "$TH_STATUS"
+assert_eq "no stderr" "" "$TH_ERR"
+assert_contains "the other machine's own name, in its colour" "$TH_OUT" '#[fg=colour99,bold]PeerBox#[default]'
+assert_contains "its memory, 37 % used: green" "$TH_OUT" '#[fg=green]💾 6.0G/16.0G'
+assert_contains "its CPU 95 %: red" "$TH_OUT" '#[fg=red]⚙️  CPU 95%'
+assert_contains "its disk, 93 % used: red" "$TH_OUT" '💽 #[fg=red]30G/460G'
+assert_not_contains "not this machine's readings" "$TH_OUT" 'TestBox'
+log="$(cat "$TH_TMP/ssh.log")"
+assert_contains "ssh never asks for a password" "$log" '-o BatchMode=yes -o ConnectTimeout=3'
+assert_contains "one kept connection, its socket named after the host" "$log" \
+    "-o ControlMaster=auto -o ControlPath=$STATUSLINE_RUNTIME_DIR/state/ssh/%n -o ControlPersist=120 peer1 "
+assert_eq "the sockets' folder is private" 700 "$(stat -c %a "$STATUSLINE_RUNTIME_DIR/state/ssh" 2>/dev/null || stat -f %Lp "$STATUSLINE_RUNTIME_DIR/state/ssh")"
+footer other-machine
+assert_eq "again within 5 s: from the cache, no ssh" 1 "$(calls)"
+expire peer1; peer_now "$now" 10 6.0
+footer other-machine
+assert_eq "5 s later: ssh again" 2 "$(calls)"
+assert_contains "  ...the new reading" "$TH_OUT" '#[fg=green]⚙️  CPU 10%'
+
+section "other-machine: unreachable (the Mac asleep or away), slow, or without resource-guard"
+echo down > "$TH_TMP/ssh.mode"; expire peer1
+footer other-machine
+assert_contains "unreachable: the last reading stays" "$TH_OUT" '#[fg=colour99,bold]PeerBox#[default]'
+echo up > "$TH_TMP/ssh.mode"; expire peer1; peer_now $((now - 600)) 10 6.0
+footer other-machine
+assert_contains "a reading 10 min old: gray, with its age" "$TH_OUT" '#[fg=colour247]💾 6.0G/16.0G  ⚙️  CPU 10% (10m old)'
+echo down > "$TH_TMP/ssh.mode"
+STATUSLINE_PEER_HOST=peer2 footer other-machine
+assert_eq "never reached: its host, gray, unreachable" '#[fg=colour247]peer2 unreachable#[default]' "$TH_OUT"
+echo slow > "$TH_TMP/ssh.mode"
+start=$(date +%s)
+STATUSLINE_PEER_HOST=peer3 footer other-machine
+assert_eq "ssh hanging: given up after 4 s" 1 "$(( $(date +%s) - start <= 6 ))"
+assert_contains "  ...and unreachable" "$TH_OUT" 'peer3 unreachable'
+echo up > "$TH_TMP/ssh.mode"; rm "$PEER_HOME/opt/resource-guard/state/now.tsv" "$PEER_HOME/opt/resource-guard/state/disks.tsv"
+STATUSLINE_PEER_HOST=peer4 footer other-machine
+assert_eq "reached, no resource-guard there: its name only" '#[fg=colour99,bold]PeerBox#[default]' "$TH_OUT"
+echo 'bad name;rm' > "$TH_TMP/ssh.name"
+STATUSLINE_PEER_HOST=peer5 footer other-machine
+assert_contains "a name that is not one: the ssh host instead" "$TH_OUT" 'peer5#[default]'
+echo PeerBox > "$TH_TMP/ssh.name"
+
+section "other-machine: which machine, by this machine's name"
+: > "$TH_TMP/ssh.log"
+JR_MACHINE_NAME=BabisNAS STATUSLINE_PEER_HOST='' footer other-machine
+assert_contains "on BabisNAS: the Mac (ssh host macbook)" "$(cat "$TH_TMP/ssh.log")" ' macbook '
+JR_MACHINE_NAME=chan-lescut-macbook-pro STATUSLINE_PEER_HOST='' footer other-machine
+assert_contains "on the Mac: the NAS (ssh host babisnas)" "$(cat "$TH_TMP/ssh.log")" ' babisnas '
+: > "$TH_TMP/ssh.log"; rm -f "$TH_TMP/ssh.count"
+STATUSLINE_PEER_HOST='' footer other-machine
+assert_eq "another machine: an empty row" "" "$TH_OUT"
+assert_eq "  ...and no ssh" 0 "$(calls)"
+STATUSLINE_PEER_HOST='a b;c' footer other-machine
+assert_eq "a host that is not one: an empty row, no ssh" "0|" "$(calls)|$TH_OUT"
+
 harness_summary

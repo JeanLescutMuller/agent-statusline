@@ -29,6 +29,7 @@ a temp `$HOME` - nothing here touches your actual `~/.claude` or
 | `test_cache.sh` | `src/statusline/cache.sh` - freshness, locking, refresh, host read |
 | `test_refresh_git.sh` | `src/statusline/refresh-git.sh` against real temp repos and a local bare remote |
 | `test_provider_claude.sh` | `providers/claude-statusline-command.sh` end to end: the two lines (bold account label, host, path, context bar colors, short session id, branch; no quota, resets or memory), a minimal payload, the account label from `CLAUDE_ACCOUNT` only (`[?]` when unset or not a plain name), and nothing created under agent-tracker's directory |
+| `test_provider_tmux.sh` | `providers/tmux-footer-command.sh`: this machine's row (memory, CPU, disks, their colours, stale readings), the other machine's row over a fake ssh (its name and colour, the 5-s cache, unreachable, hanging, no resource-guard there, which machine by this one's name), and the Claude account rows |
 | `test_install.sh` | `install.sh` - what it deploys (the lib, the Claude status line's symlink, the tmux footer), idempotency, a stale copy replaced by the symlink |
 | `test_uninstall.sh` | `uninstall.sh` - full removal, orphan reporting |
 | `test_utils.sh` | `utils.sh` |

@@ -3,6 +3,8 @@
 #   tmux-footer-command.sh machine      -> the machine's name in its statusline colour, 💾 used/total GB, CPU %,
 #                                          💽 each disk's available/total GB ("private 8.7G/901G · public 435G/901G";
 #                                          one disk: no name)
+#   tmux-footer-command.sh other-machine -> the same for the other machine (the Mac on the NAS, the NAS on the Mac),
+#                                          read over ssh (src/statusline/refresh-peer.sh), cached PEER_TTL_S
 #   tmux-footer-command.sh quota-row N  -> the Nth Claude account (by name): "A  5h [bar] x%  7d [bar] y%  Resets: 5h, 7d, billing (price)"
 #                                          every field at a fixed width, so the rows line up; a reading older than
 #                                          QUOTA_STALE_S (no active plan, most likely) grays the whole row and its
@@ -11,7 +13,9 @@
 # bars and countdowns are the Claude status line's own.
 # Reads: resource-guard's state/now.tsv (memory and CPU, every 5 s) and state/disks.tsv (every 60 s; RESOURCE_GUARD_DIR), agent-tracker's
 # data/claude/quota_latest.<name>.json and quota_rules.json (AGENT_TRACKER_HOME), this repo's state/host-color/.
-# Writes nothing but the host colour cache (statusline_read_host).
+# The other machine's same two files, over ssh (refresh-peer.sh).
+# Writes nothing but its caches: the host colours, the other machine's last reading (state/peer/<host>), the ssh
+# connection's socket (state/ssh/).
 set -uo pipefail
 # printf reads and writes numbers in the locale: on the Mac (fr_CH, decimal ","), %.1f of now.tsv's "14.02" fails as an
 # invalid number and prints 0,0 (the user, 2026-12-08: "0,0G/0,0G" on the MacBook). now.tsv always uses ".".
@@ -35,6 +39,10 @@ now="$(date '+%s')"
 STALE_S=30    # resource-guard writes now.tsv every 5 s: older than 30 s = its service is not running
 DISK_STALE_S=180   # ... and disks.tsv every 60 s: older than 3 min = the same
 DISK_YELLOW=80     # disk % used: amber from 80, red from 90 (format.sh's red) (the user, 2026-12-08)
+PEER_TTL_S=5        # the other machine's readings, fetched at most this often: its resource-guard writes every 5 s
+PEER_TIMEOUT_S=4    # ... and never waited on longer (ssh ConnectTimeout is 3 s)
+# this machine's name:the other machine's ssh host (skill machine-name's names; my-setup's ssh_config's hosts)
+PEERS="BabisNAS:macbook chan-lescut-macbook-pro:babisnas"
 QUOTA_STALE_S=900   # the quota poller refreshes a reading every <=480 s while it can (claude-quota.sh); older than this
                     # means it has stopped succeeding for that account (no active plan, most likely) - same threshold as
                     # my-setup's selector (claude_account_menu.py's FRESH_S), for the same reason
@@ -58,12 +66,12 @@ meter() {
 # gb <GB>: at most 4 characters: 8.7G, 435G, 1.8T
 gb() { awk -v g="$1" 'BEGIN { if (g < 9.95) printf "%.1fG", g; else if (g < 999.5) printf "%.0fG", g; else printf "%.1fT", g / 1024 }'; }
 
-# disks: "  💽 private 8.7G/901G · public 435G/901G", each disk coloured by its % used; one disk: no name; a file older than
-# DISK_STALE_S: all gray; missing or empty: nothing
+# disks <disks.tsv text>: "  💽 private 8.7G/901G · public 435G/901G", each disk coloured by its % used; one disk: no
+# name; a reading older than DISK_STALE_S: all gray; missing or empty: nothing
 disks() {
-    local f="${RESOURCE_GUARD_DIR:-$HOME/opt/resource-guard}/state/disks.tsv" ts name total avail n pct color out="" sep=""
-    [ -r "$f" ] || return
-    n=$(($(wc -l < "$f") - 1))
+    local text="$1" ts name total avail n pct color out="" sep=""
+    [ -n "$text" ] || return
+    n=$(($(printf '%s\n' "$text" | wc -l) - 1))
     while IFS=$'\t' read -r ts _ name _ total avail; do
         [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$avail" =~ ^[0-9.]+$ ]] || continue
         if [ $((now - ts)) -gt "$DISK_STALE_S" ]; then
@@ -75,22 +83,21 @@ disks() {
         [ "$n" -gt 1 ] || name=""
         out="${out}${sep}${color}${name:+$name }$(gb "$avail")/$(gb "$total")${STATUSLINE_RESET}"
         sep=" ${STATUSLINE_GRAY_4}·${STATUSLINE_RESET} "
-    done < <(tail -n +2 "$f")
+    done < <(printf '%s\n' "$text" | tail -n +2)
     [ -n "$out" ] && printf '  💽 %s' "$out"
 }
 
-machine() {
-    local color age ts="" cpu="" total="" used="" mem_pct
-    statusline_read_host
-    printf '#[fg=colour%s,bold]%s#[default]' "$STATUSLINE_HOST_COLOR" "$STATUSLINE_HOSTNAME"
-    { IFS=$'\t' read -r _; IFS=$'\t' read -r ts _ cpu total used _; } \
-        2>/dev/null < "${RESOURCE_GUARD_DIR:-$HOME/opt/resource-guard}/state/now.tsv"
+# machine_row <name> <colour> <now.tsv text> <disks.tsv text>: the name in its colour, then memory, CPU and disks
+machine_row() {
+    local name="$1" color="$2" now_text="$3" disks_text="$4" age ts="" cpu="" total="" used="" mem_pct
+    printf '#[fg=colour%s,bold]%s#[default]' "$color" "$name"
+    { IFS=$'\t' read -r _; IFS=$'\t' read -r ts _ cpu total used _; } 2>/dev/null <<< "$now_text"
     [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$used" =~ ^[0-9.]+$ ]] || { printf '\n'; return; }
     if [ $((now - ts)) -gt "$STALE_S" ]; then   # stale: gray, no severity colour, and how old
         statusline_format_remaining $((now - ts)) age
         printf '  %s💾 %.1fG/%.1fG  ⚙️  CPU %s%% (%s old)%s' "$STATUSLINE_GRAY_4" "$used" "$total" "${cpu%.*}" \
             "$age" "$STATUSLINE_RESET"
-        disks
+        disks "$disks_text"
         printf '\n'
         return
     fi
@@ -101,8 +108,45 @@ machine() {
         statusline_severity_color "${cpu%.*}" 70 color
         printf '  %s⚙️  CPU %s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
     fi
-    disks
+    disks "$disks_text"
     printf '\n'
+}
+
+machine() {
+    local d="${RESOURCE_GUARD_DIR:-$HOME/opt/resource-guard}/state"
+    statusline_read_host
+    machine_row "$STATUSLINE_HOSTNAME" "$STATUSLINE_HOST_COLOR" "$(cat "$d/now.tsv" 2>/dev/null)" \
+        "$(cat "$d/disks.tsv" 2>/dev/null)"
+}
+
+# other_machine: the same row for the other machine (the user, 2026-12-08: the Mac's resources while working on the
+# NAS, and the NAS's on the Mac), its readings fetched over ssh by refresh-peer.sh: at most every PEER_TTL_S, under the
+# cache's lock (one fetch for every tmux client), never longer than PEER_TIMEOUT_S. Unreachable (the Mac asleep or
+# away): the last reading stays, gray with its age once older than STALE_S; never reached: "<host> unreachable".
+# The other machine: STATUSLINE_PEER_HOST (an ssh host), else by this machine's name (PEERS); none: an empty row.
+other_machine() {
+    local host="${STATUSLINE_PEER_HOST:-}" cache text name rest now_text disks_text pair
+    if [ -z "$host" ]; then
+        statusline_read_host
+        for pair in $PEERS; do [ "${pair%%:*}" = "$STATUSLINE_HOSTNAME" ] && host="${pair#*:}"; done
+    fi
+    [[ "$host" =~ ^[A-Za-z0-9._-]+$ ]] || { printf '\n'; return; }
+    cache="$STATUSLINE_STATE_DIR/peer/$host"
+    statusline_refresh_if_stale "$cache" "$PEER_TTL_S" "peer-$host" $((PEER_TIMEOUT_S * 3)) "$PEER_TIMEOUT_S" "$now" \
+        bash "$lib_dir/refresh-peer.sh" "$host" "$STATUSLINE_STATE_DIR/ssh"
+    if [ ! -s "$cache" ]; then
+        printf '%s%s unreachable%s\n' "$STATUSLINE_GRAY_4" "$host" "$STATUSLINE_RESET"
+        return
+    fi
+    text="$(cat "$cache")"
+    name="${text%%$'\n'*}"
+    rest="${text#*$'\n'}"
+    now_text="${rest%%$'\034'*}"
+    disks_text="${rest#*$'\034'}"
+    disks_text="${disks_text#$'\n'}"
+    [[ "$name" =~ ^[A-Za-z0-9-]+$ ]] || name="$host"
+    statusline_host_color "$name"
+    machine_row "$name" "$STATUSLINE_HOST_COLOR" "$now_text" "$disks_text"
 }
 
 # pad <width> <styled text>: spaces before the text up to <width> visible characters (tmux #[...] styles not counted), so
@@ -164,6 +208,7 @@ quota_row() {
 
 case "${1:-}" in
     machine) machine ;;
+    other-machine) other_machine ;;
     quota-row) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] && quota_row "$2" ;;
-    *) echo "usage: $0 machine | quota-row N" >&2; exit 2 ;;
+    *) echo "usage: $0 machine | other-machine | quota-row N" >&2; exit 2 ;;
 esac

@@ -100,16 +100,18 @@ The whole contract between the two projects is one file, written by agent-tracke
 
 ## tmux footer (since 2026-12-03)
 
-A 2-line tmux status bar: the machine's memory and CPU, and every Claude account's quota (the Claude status line showed them until 2026-12-03). `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
+A 3-line tmux status bar: this machine's and the other machine's memory, CPU and disks (the other one since 2026-12-08), and every Claude account's quota (the Claude status line showed them until 2026-12-03). `providers/tmux-footer-command.sh` prints its parts as tmux styles (`#[fg=…]`): it sources `format.sh` and swaps its colour variables for tmux ones, so thresholds, bars and countdowns stay this project's. my-setup's `~/.tmux.conf` lays them out (only when the script is installed) and refreshes every 5 s:
 
 ```
  [session]  BabisNAS  💾 9.0G/31.1G  ⚙️  CPU 13%  💽 private 8.7G/901G · public 435G/901G · sys 94G/107G · home 386G/442G        A  5h [██░░░░░░]  30%  7d [█░░░░░░░]   8%  Resets:  2h,  4d,  3d (85 CHF)
- 0:bash  1:claude …                                    B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets:  3h,  5d, 16d (85 CHF)
+   chan-lescut-macbook-pro  💾 13.6G/16.0G  ⚙️  CPU 24%  💽 48G/460G                                    B  5h [░░░░░░░░]   0%  7d [░░░░░░░░]   5%  Resets:  3h,  5d, 16d (85 CHF)
+ 0:bash  1:claude …
 ```
 
 | Part | Command | Reads |
 |---|---|---|
 | machine name (its host colour), memory used/total, CPU %, each disk's available/total (💽, since 2026-12-08: amber from 80 % used, red from 90 %; one disk: no name) | `tmux-footer-command.sh machine` | resource-guard's `~/opt/resource-guard/state/now.tsv` (every 5 s; `RESOURCE_GUARD_DIR`): older than 30 s = gray with its age; missing: the name only. Its `state/disks.tsv` (every 60 s): older than 3 min = gray; missing: no disk part |
+| the other machine's row, the same parts (since 2026-12-08, the user: the Mac's resources while working on the NAS): the Mac on BabisNAS, the NAS on the Mac (`PEERS`; `STATUSLINE_PEER_HOST` overrides) | `tmux-footer-command.sh other-machine` | the other machine's same two resource-guard files and its name, in one `ssh` call (`src/statusline/refresh-peer.sh`) at most every 5 s for every tmux client together (the cache's lock), given up after 4 s, over one kept connection (`state/ssh/<host>`, 120 s after its last use; a refresh ~0.1 s, the first ~0.4 s). Unreachable (the Mac asleep or away): its last reading (`state/peer/<host>`), gray with its age after 30 s; never reached: `<host> unreachable` in gray |
 | one row per Claude account (the Nth by name): 5h, 7d, their resets and the billing day as countdowns of at most 3 characters (days, then hours under 48 h, then minutes under 1 h), the billing price | `tmux-footer-command.sh quota-row N` | agent-tracker's `quota_latest.<name>.json` (rule 8: a window already reset = 0%, `now`) and `quota_rules.json` (`billing.next_ts`, `billing.price`; none: no billing part) |
 
 Tested by `tests/test_provider_tmux.sh`.
@@ -122,11 +124,14 @@ Deploys shared code and state under `~/opt/agent-statusline/`:
     ├── src/statusline/
     │   ├── cache.sh                      shared lazy-cache primitives (stale-while-revalidate, locking)
     │   ├── format.sh                     shared ANSI styling and segment formatting
-    │   └── refresh-git.sh                branch/untracked/unstaged/staged/conflicts/ahead/behind (no fetch)
+    │   ├── refresh-git.sh                branch/untracked/unstaged/staged/conflicts/ahead/behind (no fetch)
+    │   └── refresh-peer.sh               the other machine's resource-guard readings, over ssh
     ├── providers/                        claude-statusline-command.sh (~/.claude holds a symlink to it) and tmux-footer-command.sh
     ├── state/
     │   ├── host-color/<hostname>         terminal color the hostname is printed in (the name itself is read live)
-    │   └── git/cwd/.../status            Git snapshot for that cwd
+    │   ├── git/cwd/.../status            Git snapshot for that cwd
+    │   ├── peer/<ssh host>               the other machine's last reading (tmux footer's other-machine row)
+    │   └── ssh/<ssh host>                its kept ssh connection's socket
     └── locks/                            refresh locks (noclobber files holding their epoch)
 
 Dynamic value files use ASCII file-separator delimiters and have a sibling `.timestamp` containing their refresh epoch. Renderers read both with Bash built-ins. Only the provider JSON payload requires `jq`.
@@ -149,14 +154,16 @@ Nothing is logged: a failed refresh shows as a stale or missing segment. Rerun t
 |---|---|---:|---:|
 | Host color | hostname | forever | none |
 | Git | exact cwd | 8s | 1s |
+| The other machine's readings | ssh host | 5s | 4s |
 
-Memory and Claude quotas aren't in this table: the tmux footer reads resource-guard's `now.tsv` and agent-tracker's `quota_latest.<name>.json` directly (see "tmux footer" and "agent-tracker").
+This machine's memory and the Claude quotas aren't in this table: the tmux footer reads resource-guard's `now.tsv` and agent-tracker's `quota_latest.<name>.json` directly (see "tmux footer" and "agent-tracker").
 
 ## Source files
 
 - `src/statusline/cache.sh`: paths, freshness, locking, timeouts, atomic writes, and the host read.
 - `src/statusline/format.sh`: shared colors, bars, countdowns, and Git formatting.
 - `src/statusline/refresh-git.sh`: one bounded refresh attempt, without cache policy.
+- `src/statusline/refresh-peer.sh`: the other machine's resource-guard readings in one ssh call, for the tmux footer.
 - `providers/claude-statusline-command.sh`: Claude adapter and its two-line layout; reads only agent-tracker's `accounts.json`.
 - `providers/tmux-footer-command.sh`: the tmux footer (see "tmux footer").
 - `install.sh` + `utils.sh`: deployment - assumes a bare machine, no migration logic.

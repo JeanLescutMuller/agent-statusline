@@ -97,13 +97,18 @@ statusline_read_host() {
     m=${JR_MACHINE_NAME:-$(if [ "$(uname)" = Darwin ]; then scutil --get HostName; else cat /etc/hostname; fi 2>/dev/null)} || :
     m=${m%%.*}; [[ $m =~ ^[A-Za-z0-9-]+$ ]] || m='?'
     STATUSLINE_HOSTNAME=$m
-    color_file="$STATUSLINE_STATE_DIR/host-color/$STATUSLINE_HOSTNAME"
+    statusline_host_color "$STATUSLINE_HOSTNAME"
+}
+
+# statusline_host_color <name>: sets STATUSLINE_HOST_COLOR, that machine's colour (cached per name, from my-setup's
+# get_host_color, default 45); the tmux footer's other-machine row uses it for the other machine's name.
+statusline_host_color() {
+    local color_file="$STATUSLINE_STATE_DIR/host-color/$1"
     if [ -s "$color_file" ]; then
         IFS= read -r STATUSLINE_HOST_COLOR < "$color_file"
         return
     fi
-    STATUSLINE_HOST_COLOR="$("$HOME/opt/my-setup/bin/get_host_color" \
-        "$STATUSLINE_HOSTNAME" 2>/dev/null || printf '45')"
+    STATUSLINE_HOST_COLOR="$("$HOME/opt/my-setup/bin/get_host_color" "$1" 2>/dev/null || printf '45')"
     mkdir -p "${color_file%/*}"
     printf '%s\n' "$STATUSLINE_HOST_COLOR" > "$color_file"
 }
