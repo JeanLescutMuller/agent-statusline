@@ -1,7 +1,7 @@
 #!/bin/bash
 # tmux footer: the parts tmux shows in its 2-line status bar (my-setup's tmux.conf runs this every status-interval).
-#   tmux-footer-command.sh machine      -> the machine's short name in its statusline colour, 💾 memory used/total
-#                                          in GB, ⚙️ CPU %, 💽 each disk's used/total in GB ("priv 892/901 · pub
+#   tmux-footer-command.sh machine      -> the machine's short name in its statusline colour, ⚙️ CPU %, 💾 memory
+#                                          used/total in GB, 💽 each disk's used/total in GB ("priv 892/901 · pub
 #                                          466/901"; one disk: no name); no unit, no "CPU" (the user, 2026-12-08)
 #   tmux-footer-command.sh other-machine -> the same for the other machine (the Mac on the NAS, the NAS on the Mac),
 #                                          read over ssh (src/statusline/refresh-peer.sh), cached PEER_TTL_S
@@ -68,6 +68,7 @@ gb() { awk -v g="$1" 'BEGIN { if (g < 9.95) printf "%.1f", g; else printf "%.0f"
 
 # short <name>: the name shown for a machine or a disk, shorter than its own (the user, 2026-12-08); else the name
 SHORT="chan-lescut-macbook-pro:MacBook private:priv public:pub"
+NAME_W=8   # the longest name shown, BabisNAS: a longer one is not cut, it only shifts its own row
 short() {
     local pair
     for pair in $SHORT; do [ "${pair%%:*}" = "$1" ] && { printf '%s' "${pair#*:}"; return; }; done
@@ -97,27 +98,30 @@ disks() {
     [ -n "$out" ] && printf '  💽 %s' "$out"
 }
 
-# machine_row <name> <colour> <now.tsv text> <disks.tsv text>: the name in its colour, then memory, CPU and disks
+# machine_row <name> <colour> <now.tsv text> <disks.tsv text>: the name in its colour, then CPU, memory and disks, the
+# name, CPU and memory each at a fixed width, so this machine's row and the other machine's line up (the user,
+# 2026-12-08): the name padded to NAME_W, CPU " 14%" (3, then %), memory " 9.6/31.1" (4+1+4: under 100 GB)
 machine_row() {
     local name="$1" color="$2" now_text="$3" disks_text="$4" age ts="" cpu="" total="" used="" mem_pct
-    printf '#[fg=colour%s,bold]%s#[default]' "$color" "$(short "$name")"
+    printf '#[fg=colour%s,bold]%-*s#[default]' "$color" "$NAME_W" "$(short "$name")"
     { IFS=$'\t' read -r _; IFS=$'\t' read -r ts _ cpu total used _; } 2>/dev/null <<< "$now_text"
     [[ "$ts" =~ ^[0-9]+$ ]] && [[ "$total" =~ ^[0-9.]+$ ]] && [[ "$used" =~ ^[0-9.]+$ ]] || { printf '\n'; return; }
     if [ $((now - ts)) -gt "$STALE_S" ]; then   # stale: gray, no severity colour, and how old
         statusline_format_remaining $((now - ts)) age
-        printf '  %s💾 %.1f/%.1f  ⚙️  %s%% (%s old)%s' "$STATUSLINE_GRAY_4" "$used" "$total" "${cpu%.*}" \
+        printf '  %s⚙️  %3s%%  💾 %4.1f/%4.1f (%s old)%s' "$STATUSLINE_GRAY_4" "${cpu%.*}" "$used" "$total" \
             "$age" "$STATUSLINE_RESET"
         disks "$disks_text"
         printf '\n'
         return
     fi
-    mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? u * 100 / t : 0) }')
-    statusline_severity_color "$mem_pct" 70 color
-    printf '  %s💾 %.1f/%.1f%s' "$color" "$used" "$total" "$STATUSLINE_RESET"
+    # CPU first, then memory (the user, 2026-12-08)
     if [[ "$cpu" =~ ^[0-9.]+$ ]]; then
         statusline_severity_color "${cpu%.*}" 70 color
-        printf '  %s⚙️  %s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
+        printf '  %s⚙️  %3s%%%s' "$color" "${cpu%.*}" "$STATUSLINE_RESET"
     fi
+    mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { printf "%d", (t > 0 ? u * 100 / t : 0) }')
+    statusline_severity_color "$mem_pct" 70 color
+    printf '  %s💾 %4.1f/%4.1f%s' "$color" "$used" "$total" "$STATUSLINE_RESET"
     disks "$disks_text"
     printf '\n'
 }
