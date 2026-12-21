@@ -205,12 +205,13 @@ quota_row() {
     if [ "$stale" = 1 ]; then   # no real reset to show: a leftover resets_at only ever says "now" from here on
         statusline_reset_part "$now" "-" 18000 five_part
         statusline_reset_part "$now" "-" 604800 week_part
-        statusline_reset_part "$now" "-" 2592000 bill_part
     else
         statusline_reset_part "$now" "$r5" 18000 five_part
         statusline_reset_part "$now" "$r7" 604800 week_part
-        statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part   # the monthly billing, over a 30-day period
     fi
+    # the monthly billing, over a 30-day period: from the stated billing day, never from the reading, so it shows on a
+    # stale row too (the user, 2026-12-21: a's row gray after its login expired, its billing "--" for no reason)
+    statusline_reset_part "$now" "${bill_ts:--}" 2592000 bill_part
     printf '%s%s#[default]  %s  %s  %sResets: %s%s, %s%s, %s' \
         "$([ "$stale" = 1 ] && echo "$STATUSLINE_GRAY_4" || echo '#[fg=brightwhite,bold]')" \
         "$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')" "$(meter 5h "$p5" "$r5" "$stale")" "$(meter 7d "$p7" "$r7" "$stale")" \

@@ -120,6 +120,11 @@ footer quota-row 2
 assert_contains "b (fresh) keeps its severity colour" "$TH_OUT" '#[fg=green]'
 row2="$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')"
 assert_eq "a stale row still lines up with b's" "${#row1}" "${#row2}"
+printf '{"accounts":{"a":{"billing":{"price":"CHF 85.00","next_ts":%s}},"b":{"billing":{"price":"CHF 85.00","next_ts":%s}}}}' \
+    $((now + 22 * 86400 + 3600)) $((now + 12 * 86400)) > "$Q/quota_rules.json"
+footer quota-row 1
+assert_contains "a stale row with a billing day still counts down to it (the user, 2026-12-21: from the stated day, not the reading)" \
+    "$(printf '%s' "$TH_OUT" | sed 's/#\[[^]]*\]//g')" 'Resets:  --,  --, 22d (85 CHF)'
 
 section "other-machine: the other machine's row, read over ssh (a fake ssh running the remote command under sh)"
 # The fake ssh: logs its arguments, counts its calls, then does what $TH_TMP/ssh.mode says: up (runs the remote
